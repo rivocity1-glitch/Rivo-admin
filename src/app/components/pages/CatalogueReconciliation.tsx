@@ -169,9 +169,20 @@ export function CatalogueReconciliation() {
       // Save the vendor-entered name as a reusable alias when it differs from the canonical name.
       let aliasNote = "";
       if (row.name?.trim() && !same(row.name, target.name)) {
-        const { error: aliasError } = await supabase.from("universal_product_aliases")
-          .upsert({ universal_product_id: target.id, alias: row.name.trim() }, { onConflict: "alias" });
-        if (aliasError) aliasNote = ` The link was saved, but the alias was not: ${aliasError.message}`;
+        const { data: existingAlias, error: aliasLookupError } = await supabase
+          .from("universal_product_aliases")
+          .select("id,universal_product_id")
+          .ilike("alias", row.name.trim())
+          .maybeSingle();
+        if (aliasLookupError) {
+          aliasNote = ` The link was saved, but the alias could not be checked: ${aliasLookupError.message}`;
+        } else if (existingAlias && existingAlias.universal_product_id !== target.id) {
+          aliasNote = " The link was saved, but this vendor name is already an alias for a different master product; it was not reassigned.";
+        } else if (!existingAlias) {
+          const { error: aliasInsertError } = await supabase.from("universal_product_aliases")
+            .insert({ universal_product_id: target.id, alias: row.name.trim() });
+          if (aliasInsertError) aliasNote = ` The link was saved, but the alias was not saved: ${aliasInsertError.message}`;
+        }
       }
       setRows(current => current.filter(item => item.id !== row.id));
       setSelected(current => { const next = { ...current }; delete next[row.id]; return next; });
