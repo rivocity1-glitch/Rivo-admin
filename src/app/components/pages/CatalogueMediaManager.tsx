@@ -72,7 +72,6 @@ export default function CatalogueMediaManager(){
    }
    if(primary){const {error}=await supabase.from("universal_product_images").update({is_primary:false}).eq("universal_product_id",selected.id);if(error)throw error;const {error:primaryError}=await supabase.from("universal_product_images").update({is_primary:true}).eq("universal_product_id",selected.id).eq("image_url",primary);if(primaryError)throw primaryError;}
    const {error:masterError}=await supabase.from("universal_products").update({image_url:primary}).eq("id",selected.id);if(masterError)throw masterError;
-   const wanted=[...new Set(aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
    const {data:allAliases,error:aliasReadError}=await supabase.from("universal_product_aliases").select("universal_product_id,alias");
    if(aliasReadError)throw aliasReadError;
    const wanted=[...new Set(aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
