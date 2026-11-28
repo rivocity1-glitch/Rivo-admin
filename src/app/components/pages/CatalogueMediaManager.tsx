@@ -61,7 +61,7 @@ export default function CatalogueMediaManager(){
    if(manual&&!validUrl(manual))throw new Error("Enter a valid http or https image URL.");
    const combined=[...current,...uploaded,...(manual?[manual]:[])].filter((v,i,a)=>a.indexOf(v)===i).slice(0,5);
    const primary=manual||combined[0]||null;
-   const {data:existing,error:readError}=await supabase.from("universal_product_images").select("id,image_url").eq("universal_product_id",selected.id);
+   const {data:existing,error:readError}=await supabase.from("universal_product_images").select("image_url").eq("universal_product_id",selected.id);
    if(readError)throw readError;
    const existingUrls=new Set((existing||[]).map((x:any)=>x.image_url));
    const additions=combined.filter(x=>!existingUrls.has(x));
@@ -73,12 +73,14 @@ export default function CatalogueMediaManager(){
    if(primary){const {error}=await supabase.from("universal_product_images").update({is_primary:false}).eq("universal_product_id",selected.id);if(error)throw error;const {error:primaryError}=await supabase.from("universal_product_images").update({is_primary:true}).eq("universal_product_id",selected.id).eq("image_url",primary);if(primaryError)throw primaryError;}
    const {error:masterError}=await supabase.from("universal_products").update({image_url:primary}).eq("id",selected.id);if(masterError)throw masterError;
    const wanted=[...new Set(aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
-   const {data:oldAliases,error:aliasReadError}=await supabase.from("universal_product_aliases").select("id,alias").eq("universal_product_id",selected.id);if(aliasReadError)throw aliasReadError;
-   const oldSet=new Set((oldAliases||[]).map((x:any)=>x.alias.toLowerCase()));
-   const toAdd=wanted.filter(x=>!oldSet.has(x.toLowerCase()));
-   const toDelete=(oldAliases||[]).filter((x:any)=>!wanted.some(w=>w.toLowerCase()===x.alias.toLowerCase())).map((x:any)=>x.id);
-   if(toDelete.length){const {error}=await supabase.from("universal_product_aliases").delete().in("id",toDelete);if(error)throw error;}
-   if(toAdd.length){const {error}=await supabase.from("universal_product_aliases").insert(toAdd.map(alias=>({universal_product_id:selected.id,alias})));if(error)throw error;}
+   const {data:allAliases,error:aliasReadError}=await supabase.from("universal_product_aliases").select("universal_product_id,alias");
+   if(aliasReadError)throw aliasReadError;
+   const wanted=[...new Set(aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
+   const conflicts=wanted.filter(alias=>(allAliases||[]).some((row:any)=>row.universal_product_id!==selected.id&&String(row.alias||"").trim().toLowerCase()===alias.toLowerCase()));
+   if(conflicts.length)throw new Error(`These aliases already belong to another master product: ${conflicts.join(", ")}. Remove or rename them before saving.`);
+   const {error:deleteAliasError}=await supabase.from("universal_product_aliases").delete().eq("universal_product_id",selected.id);
+   if(deleteAliasError)throw deleteAliasError;
+   if(wanted.length){const {error:insertAliasError}=await supabase.from("universal_product_aliases").insert(wanted.map(alias=>({universal_product_id:selected.id,alias})));if(insertAliasError)throw insertAliasError;}
    const next={...selected,image_url:primary};setSelected(next);setProducts(prev=>prev.map(p=>p.id===selected.id?next:p));setMedia(combined.map((image_url,i)=>({image_url,is_primary:i===0})));setFiles([]);previews.forEach(URL.revokeObjectURL);setPreviews([]);setUrl("");setMessage("Product media and aliases saved to the shared catalogue.");
   }catch(e:any){setError(e.message||"Could not save product media.");}finally{setBusy(false);}
  };
