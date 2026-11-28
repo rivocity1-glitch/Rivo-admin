@@ -58,6 +58,11 @@ export function ProductCatalogue(){
  const [showBulk,setShowBulk]=useState(false);
  const [categories,setCategories]=useState<Category[]>([]);
  const [masterForm,setMasterForm]=useState({name:"",brand:"",category_id:"",barcode:"",manufacturer:"",weight:"",unit:"",description:""});
+ const [imageQuery,setImageQuery]=useState("");
+ const [imageResults,setImageResults]=useState<Array<{name:string;image:string;source:string;sourceUrl:string;license:string}>>([]);
+ const [imageBusy,setImageBusy]=useState(false);
+ const [directImageUrl,setDirectImageUrl]=useState("");
+ const [imageNotice,setImageNotice]=useState("");
 
  const load=useCallback(async()=>{
   setLoading(true);setNotice("");
@@ -79,7 +84,7 @@ export function ProductCatalogue(){
  const filteredMasters=useMemo(()=>masters.filter(p=>[p.source_catalogue_id,p.name,p.brand,p.barcode,p.manufacturer,p.weight].some(v=>(v||"").toLowerCase().includes(query.toLowerCase().trim()))),[masters,query]);
  const currentAliases=editing?aliases.filter(a=>a.universal_product_id===editing.id):[];
 
- function openEdit(p:MasterProduct){setEditing(p);setMasterForm({name:p.name||"",brand:p.brand||"",category_id:p.category_id||"",barcode:p.barcode||"",manufacturer:p.manufacturer||"",weight:p.weight||"",unit:p.unit||"",description:p.description||""});setAliasText(aliases.filter(a=>a.universal_product_id===p.id).map(a=>a.alias).join("\n"));setNotice("");}
+ function openEdit(p:MasterProduct){setEditing(p);setMasterForm({name:p.name||"",brand:p.brand||"",category_id:p.category_id||"",barcode:p.barcode||"",manufacturer:p.manufacturer||"",weight:p.weight||"",unit:p.unit||"",description:p.description||""});setAliasText(aliases.filter(a=>a.universal_product_id===p.id).map(a=>a.alias).join("\n"));setImageQuery(p.name||"");setImageResults([]);setDirectImageUrl(p.image_url||"");setImageNotice("");setNotice("");}
 
  async function importBulk(){
   if(!bulkFile)return;setBusy(true);setNotice("");
@@ -133,6 +138,21 @@ export function ProductCatalogue(){
   }catch(e){setNotice(errorText(e));}finally{setBusy(false);}
  }
 
+
+ async function searchInternetImages(){
+  const query=(imageQuery||masterForm.name).trim();if(!query){setImageNotice("Enter a product name first.");return;}
+  setImageBusy(true);setImageNotice("Searching product databases and image libraries…");setImageResults([]);
+  const catalogs=[{name:"Open Food Facts",base:"https://world.openfoodfacts.org"},{name:"Open Products Facts",base:"https://world.openproductsfacts.org"},{name:"Open Beauty Facts",base:"https://world.openbeautyfacts.org"},{name:"Open Pet Food Facts",base:"https://world.openpetfoodfacts.org"}];
+  const fields="product_name,product_name_en,brands,code,image_front_url,image_url";
+  const searchCatalog=async(cat:{name:string;base:string})=>{for(const endpoint of [`${cat.base}/api/v2/search?${new URLSearchParams({search_terms:query,page_size:"12",fields})}`,`${cat.base}/cgi/search.pl?${new URLSearchParams({search_terms:query,search_simple:"1",action:"process",json:"1",page_size:"12",fields})}`]){try{const res=await fetch(endpoint,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(7000)});if(!res.ok)continue;const data=await res.json();const rows=(Array.isArray(data.products)?data.products:[]).map((p:any)=>({name:String(p.product_name||p.product_name_en||query),image:String(p.image_front_url||p.image_url||""),source:cat.name,sourceUrl:p.code?`https://world.openfoodfacts.org/product/${encodeURIComponent(String(p.code))}`:cat.base,license:"Check source terms"})).filter((x:any)=>/^https?:\/\//i.test(x.image));if(rows.length)return rows;}catch{}}return[];};
+  const commons=async()=>{try{const params=new URLSearchParams({action:"query",generator:"search",gsrsearch:query+" product packaging",gsrnamespace:"6",gsrlimit:"20",prop:"imageinfo",iiprop:"url|extmetadata",iiurlwidth:"500",format:"json",origin:"*"});const res=await fetch("https://commons.wikimedia.org/w/api.php?"+params,{signal:AbortSignal.timeout(8000)});if(!res.ok)return[];const data=await res.json();return Object.values(data.query?.pages||{}).map((p:any)=>{const info=p.imageinfo?.[0],meta=info?.extmetadata||{},plain=(v:any)=>String(v?.value||"").replace(/<[^>]*>/g,"").trim();return{name:String(p.title||"").replace(/^File:/,"").replace(/_/g," "),image:String(info?.thumburl||info?.url||""),source:"Wikimedia Commons",sourceUrl:String(info?.descriptionurl||""),license:[plain(meta.LicenseShortName),plain(meta.Artist)].filter(Boolean).join(" · ")};}).filter((x:any)=>/^https?:\/\//i.test(x.image));}catch{return[];}};
+  const openverse=async()=>{try{const params=new URLSearchParams({q:query,page_size:"20",mature:"false",fields:"title,creator,license,license_version,foreign_landing_url,thumbnail,url"});const res=await fetch("https://api.openverse.org/v1/images/?"+params,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(8000)});if(!res.ok)return[];const data=await res.json();return(Array.isArray(data.results)?data.results:[]).map((p:any)=>({name:String(p.title||query),image:String(p.thumbnail||p.url||""),source:"Openverse",sourceUrl:String(p.foreign_landing_url||p.url||""),license:[String(p.license||"").toUpperCase(),String(p.license_version||"")].filter(Boolean).join(" ")})).filter((x:any)=>/^https?:\/\//i.test(x.image));}catch{return[];}};
+  try{const groups=await Promise.all([...catalogs.map(searchCatalog),commons(),openverse()]);const seen=new Set<string>();const results=groups.flat().filter((x:any)=>{const k=x.image.split("?")[0];if(seen.has(k))return false;seen.add(k);return true;}).slice(0,30);setImageResults(results);setImageNotice(results.length?`Found ${results.length} results. Verify exact product/pack and usage rights.`:"No images found. Try another query or paste a direct image URL.");}catch{setImageNotice("Image search failed.");}finally{setImageBusy(false);}
+ }
+ async function saveCatalogueImage(url:string,source="Direct image URL"){
+  if(!editing)return;if(url.trim()&&!/^https?:\/\//i.test(url.trim())){setImageNotice("Enter a valid http or https image URL.");return;}
+  setBusy(true);setImageNotice("");try{const clean=url.trim();const {error}=await supabase.from("universal_products").update({image_url:clean||null,candidate_image_url:null,verification_status:clean?"approved":"pending",data_review_status:clean?"approved":"pending"}).eq("id",editing.id);if(error)throw error;setEditing({...editing,image_url:clean||null});setMasters(rows=>rows.map(p=>p.id===editing.id?{...p,image_url:clean||null}:p));setDirectImageUrl(clean);setImageNotice(clean?`Saved image from ${source}.`:"Image removed.");}catch(e){setImageNotice(errorText(e));}finally{setBusy(false);}
+ }
  async function saveMasterDetails(){
   if(!editing||!masterForm.name.trim())return;
   setBusy(true);setNotice("");
@@ -149,6 +169,7 @@ export function ProductCatalogue(){
   if(!editing)return;setBusy(true);setNotice("");
   try{
    const desired=[...new Set(aliasText.split("\n").map(v=>v.trim()).filter(Boolean))];
+   if(desired.length>4)throw new Error("A product can have a maximum of 4 aliases.");
    const {data:old,error:oldErr}=await supabase.from("universal_product_aliases").select("id,alias").eq("universal_product_id",editing.id);
    if(oldErr)throw oldErr;
    const desiredKeys=new Set(desired.map(v=>v.toLocaleLowerCase()));
@@ -186,7 +207,16 @@ export function ProductCatalogue(){
     <label className="block text-xs font-medium">Description<textarea rows={2} value={masterForm.description} onChange={e=>setMasterForm(v=>({...v,description:e.target.value}))} className="mt-1 w-full rounded-lg border p-2.5 text-sm"/></label>
     <div className="flex justify-end"><button disabled={busy||!masterForm.name.trim()} onClick={()=>void saveMasterDetails()} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Save size={15}/> Save product details</button></div>
    </section>
-   <section className="space-y-2"><h3 className="text-sm font-semibold">Aliases / alternate search names</h3><textarea rows={5} value={aliasText} onChange={e=>setAliasText(e.target.value)} placeholder={"Tata Namak 1kg\nTata Salt 1kg\nटाटा नमक 1 किलो"} className="w-full rounded-lg border p-3 text-sm"/><p className="text-xs text-slate-500">One alias per line. Existing aliases are loaded automatically.</p><div className="flex justify-end"><button disabled={busy} onClick={()=>void saveAliases()} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white"><Save size={15}/> Save aliases</button></div></section>
+   <section className="space-y-3 border-b pb-4">
+    <h3 className="text-sm font-semibold">Product image — Admin managed</h3>
+    <div className="flex flex-col gap-2 sm:flex-row"><input value={imageQuery} onChange={e=>setImageQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchInternetImages();}}} placeholder="Search product name on internet" className="min-w-0 flex-1 rounded-lg border p-2.5 text-sm"/><button type="button" disabled={imageBusy||busy} onClick={()=>void searchInternetImages()} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white">{imageBusy?"Searching…":"Search internet images"}</button></div>
+    <p className="text-xs text-slate-500">Searches Open Food Facts, Wikimedia Commons and Openverse. Verify exact packaging, brand and pack size, and check usage rights.</p>
+    {imageNotice&&<p className="text-xs text-slate-600" role="status">{imageNotice}</p>}
+    {imageResults.length>0&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 max-h-[420px] overflow-y-auto">{imageResults.map((item,i)=><div key={item.image+i} className="rounded-lg border p-2 space-y-2"><img src={item.image} alt={item.name} loading="lazy" className="h-32 w-full rounded bg-white object-contain"/><div className="text-xs font-semibold line-clamp-2">{item.name}</div><div className="text-[10px] text-slate-500">{item.source}{item.license?" · "+item.license:""}</div><div className="flex gap-2"><button type="button" disabled={busy} onClick={()=>{setDirectImageUrl(item.image);void saveCatalogueImage(item.image,item.source);}} className="flex-1 rounded bg-emerald-600 px-2 py-1.5 text-xs font-semibold text-white">Use image</button>{item.sourceUrl&&<a href={item.sourceUrl} target="_blank" rel="noreferrer" className="rounded border px-2 py-1.5 text-xs">Source</a>}</div></div>)}</div>}
+    <div className="flex flex-col gap-2 sm:flex-row"><input value={directImageUrl} onChange={e=>setDirectImageUrl(e.target.value)} placeholder="Paste direct image URL (https://…)" className="min-w-0 flex-1 rounded-lg border p-2.5 text-sm"/><button type="button" disabled={busy||!directImageUrl.trim()} onClick={()=>void saveCatalogueImage(directImageUrl)} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Save image URL</button></div>
+    {editing.image_url&&<div className="flex items-center gap-3 rounded-lg border bg-slate-50 p-2"><img src={editing.image_url} alt={editing.name||"Product"} className="h-16 w-16 rounded bg-white object-contain"/><span className="min-w-0 flex-1 text-xs">Current catalogue image</span><button type="button" disabled={busy} onClick={()=>void saveCatalogueImage("")} className="rounded border px-2 py-1 text-xs">Remove</button></div>}
+   </section>
+   <section className="space-y-2"><h3 className="text-sm font-semibold">Aliases / alternate search names (maximum 4)</h3><textarea rows={4} value={aliasText} onChange={e=>setAliasText(e.target.value.split("\n").slice(0,4).join("\n"))} placeholder={"Tata Namak 1kg\nTata Salt 1kg\nटाटा नमक 1 किलो"} className="w-full rounded-lg border p-3 text-sm"/><p className="text-xs text-slate-500">{aliasText.split("\n").filter(v=>v.trim()).length}/4 aliases. Add alternate vendor names; aliases help different vendor naming match the same master product.</p><div className="flex justify-end"><button disabled={busy} onClick={()=>void saveAliases()} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white"><Save size={15}/> Save aliases</button></div></section>
   </div>}
  </section>;
 }
