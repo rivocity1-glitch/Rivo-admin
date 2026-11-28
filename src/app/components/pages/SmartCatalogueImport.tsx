@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { Upload, FileSpreadsheet, Loader2, Search, Save, ArrowLeft, X, CheckCircle2, Image as ImageIcon } from "lucide-react";
+import { Upload, Loader2, Search, Save, ArrowLeft, Image as ImageIcon } from "lucide-react";
 import { supabase } from "../../../lib/supabase";
 
 type ProductRow = {
@@ -53,7 +53,6 @@ function recordsFromCsv(text: string) {
     return {line:i+2,name:get("name"),brand:get("brand"),category:get("category"),barcode:get("barcode"),manufacturer:get("manufacturer"),weight:get("weight"),unit:get("unit"),description:get("description")};
   }).filter(row=>row.name);
 }
-const emptyResult = (message:string) => message;
 
 export default function SmartCatalogueImport() {
   const inputRef=useRef<HTMLInputElement>(null);
