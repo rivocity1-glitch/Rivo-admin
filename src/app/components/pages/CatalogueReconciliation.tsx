@@ -25,8 +25,8 @@ type VendorProduct = {
 type ReviewRow = VendorProduct & { currentMaster: Master | null };
 
 const clean = (value: unknown) => String(value || "").normalize("NFKD").toLowerCase()
-  .replace(/(\d+(?:\.\d+)?)\s*(grams?|gms?|gm|g)\\b/g, "$1g")
-  .replace(/(\d+(?:\.\d+)?)\s*(kilograms?|kgs?|kg)\\b/g, "$1kg")
+  .replace(/(\d+(?:\.\d+)?)\s*(grams?|gms?|gm|g)\b/g, "$1g")
+  .replace(/(\d+(?:\.\d+)?)\s*(kilograms?|kgs?|kg)\b/g, "$1kg")
   .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 const imageUrl = (value: unknown): string | null => {
   if (typeof value !== "string" || !value.trim()) return null;
