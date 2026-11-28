@@ -25,18 +25,18 @@ type VendorProduct = {
 type ReviewRow = VendorProduct & { currentMaster: Master | null };
 
 const clean = (value: unknown) => String(value || "").normalize("NFKD").toLowerCase()
-  .replace(/(\\d+(?:\\.\\d+)?)\\s*(grams?|gms?|gm|g)\\b/g, "$1g")
-  .replace(/(\\d+(?:\\.\\d+)?)\\s*(kilograms?|kgs?|kg)\\b/g, "$1kg")
-  .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+  .replace(/(\d+(?:\.\d+)?)\s*(grams?|gms?|gm|g)\\b/g, "$1g")
+  .replace(/(\d+(?:\.\d+)?)\s*(kilograms?|kgs?|kg)\\b/g, "$1kg")
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 const imageUrl = (value: unknown): string | null => {
   if (typeof value !== "string" || !value.trim()) return null;
   const raw = value.trim();
   try {
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed.find(v => typeof v === "string" && /^https?:\\/\\//i.test(v)) || null;
-    if (typeof parsed === "string" && /^https?:\\/\\//i.test(parsed)) return parsed;
+    if (Array.isArray(parsed)) return parsed.find(v => typeof v === "string" && /^https?:\/\//i.test(v)) || null;
+    if (typeof parsed === "string" && /^https?:\/\//i.test(parsed)) return parsed;
   } catch { /* plain URL */ }
-  return /^https?:\\/\\//i.test(raw) ? raw : null;
+  return /^https?:\/\//i.test(raw) ? raw : null;
 };
 const same = (a: unknown, b: unknown) => !!clean(a) && clean(a) === clean(b);
 function scoreCandidate(product: VendorProduct, master: Master) {
@@ -44,8 +44,8 @@ function scoreCandidate(product: VendorProduct, master: Master) {
   if (!pName || !mName) return 0;
   const pBrand = clean(product.brand), mBrand = clean(master.brand);
   const pWeight = clean(product.weight), mWeight = clean(master.weight);
-  const pBarcode = String(product.barcode || "").replace(/\\D/g, "");
-  const mBarcode = String(master.barcode || "").replace(/\\D/g, "");
+  const pBarcode = String(product.barcode || "").replace(/\D/g, "");
+  const mBarcode = String(master.barcode || "").replace(/\D/g, "");
   if (pBarcode && mBarcode && pBarcode === mBarcode) return 100;
   if (pBarcode && mBarcode && pBarcode !== mBarcode) return 0;
   if (pBrand && mBrand && pBrand !== mBrand) return 0;
@@ -149,7 +149,7 @@ export function CatalogueReconciliation() {
     const mismatch = [
       row.brand && target.brand && !same(row.brand, target.brand) ? "brand differs" : "",
       row.weight && target.weight && !same(row.weight, target.weight) ? "pack size differs" : "",
-      row.barcode && target.barcode && String(row.barcode).replace(/\\D/g, "") !== String(target.barcode).replace(/\\D/g, "") ? "barcode differs" : ""
+      row.barcode && target.barcode && String(row.barcode).replace(/\D/g, "") !== String(target.barcode).replace(/\D/g, "") ? "barcode differs" : ""
     ].filter(Boolean);
     const detail = mismatch.length ? "\\n\\nWarning: " + mismatch.join(", ") + "." : "";
     const confirmed = window.confirm(
