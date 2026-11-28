@@ -57,14 +57,19 @@ export default function CatalogueMediaManager(){
    const uploaded:string[]=[];
    for(const file of files){const blob=await compress(file);const path=`admin-catalogue/${selected.id}/${crypto.randomUUID()}.webp`;const {error}=await supabase.storage.from("product-images").upload(path,blob,{upsert:false,contentType:"image/webp",cacheControl:"31536000"});if(error)throw error;uploaded.push(supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl);}
    const current=media.map(x=>x.image_url).filter(validUrl);
-   const combined=[...current,...uploaded].filter((v,i,a)=>a.indexOf(v)===i).slice(0,5);
-   if(!combined.length&&url.trim()){if(!validUrl(url))throw new Error("Enter a valid http or https image URL.");combined.push(url.trim());}
-   const primary=combined[0]||null;
+   const manual=url.trim();
+   if(manual&&!validUrl(manual))throw new Error("Enter a valid http or https image URL.");
+   const combined=[...current,...uploaded,...(manual?[manual]:[])].filter((v,i,a)=>a.indexOf(v)===i).slice(0,5);
+   const primary=manual||combined[0]||null;
    const {data:existing,error:readError}=await supabase.from("universal_product_images").select("id,image_url").eq("universal_product_id",selected.id);
    if(readError)throw readError;
    const existingUrls=new Set((existing||[]).map((x:any)=>x.image_url));
    const additions=combined.filter(x=>!existingUrls.has(x));
-   if(additions.length){const {error}=await supabase.from("universal_product_images").insert(additions.map((image_url,i)=>({universal_product_id:selected.id,image_url,is_primary:!existing?.length&&i===0,source:"admin"})));if(error)throw error;}
+   if(additions.length){
+    const {data:authData}=await supabase.auth.getUser();
+    const {error}=await supabase.from("universal_product_images").insert(additions.map(image_url=>({universal_product_id:selected.id,image_url,is_primary:false,source:"admin",created_by:authData.user?.id||null})));
+    if(error)throw error;
+   }
    if(primary){const {error}=await supabase.from("universal_product_images").update({is_primary:false}).eq("universal_product_id",selected.id);if(error)throw error;const {error:primaryError}=await supabase.from("universal_product_images").update({is_primary:true}).eq("universal_product_id",selected.id).eq("image_url",primary);if(primaryError)throw primaryError;}
    const {error:masterError}=await supabase.from("universal_products").update({image_url:primary}).eq("id",selected.id);if(masterError)throw masterError;
    const wanted=[...new Set(aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
