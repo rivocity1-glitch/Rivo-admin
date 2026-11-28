@@ -18,6 +18,7 @@ import {
   Users,
   UserPlus,
   PackageSearch,
+  GitMerge,
 } from "lucide-react";
 import { Dashboard } from "./components/pages/Dashboard";
 import { Vendors } from "./components/pages/Vendors";
@@ -37,6 +38,7 @@ import { Analytics } from "./components/pages/Analytics";
 import { Settings } from "./components/pages/Settings";
 import { ProductCatalogue } from "./components/pages/ProductCatalogue";
 import { ProductImages } from "./components/pages/ProductImages";
+import { CatalogueReconciliation } from "./components/pages/CatalogueReconciliation";
 import { supabase } from "../lib/supabase";
 import RequestsCenter from "./components/pages/RequestsCenter";
 import { NotificationService } from "../services/notificationService";
@@ -406,6 +408,11 @@ export default function App() {
       icon: <ImageIcon className="w-4 h-4" />,
     },
     {
+      id: "catalogue-reconciliation",
+      label: "Catalogue Reconciliation",
+      icon: <GitMerge className="w-4 h-4" />,
+    },
+    {
       id: "settings",
       label: "Settings",
       icon: <SettingsIcon className="w-4 h-4" />,
@@ -675,6 +682,7 @@ export default function App() {
 
           {currentTab === "catalogue" && <ProductCatalogue />}
           {currentTab === "product-images" && <ProductImages />}
+          {currentTab === "catalogue-reconciliation" && <CatalogueReconciliation />}
 
           {currentTab !== "dashboard" &&
             currentTab !== "vendors" &&
@@ -693,7 +701,8 @@ export default function App() {
             currentTab !== "analytics" &&
             currentTab !== "settings" &&
             currentTab !== "catalogue" &&
-            currentTab !== "product-images" && (
+            currentTab !== "product-images" &&
+            currentTab !== "catalogue-reconciliation" && (
               <div className="bg-white border border-[#E2E8F0] rounded-xl p-16 text-center text-xs font-medium text-[#94A3B8]">
                 The{" "}
                 <span className="capitalize text-[#475569] font-semibold">
