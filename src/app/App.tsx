@@ -7,7 +7,6 @@ import {
   Crown,
   CreditCard,
   HelpCircle,
-  Image as ImageIcon,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -18,7 +17,6 @@ import {
   Users,
   UserPlus,
   PackageSearch,
-  GitMerge,
 } from "lucide-react";
 import { Dashboard } from "./components/pages/Dashboard";
 import { Vendors } from "./components/pages/Vendors";
@@ -36,9 +34,7 @@ import { Subscriptions } from "./components/pages/Subscriptions";
 import { Notifications } from "./components/pages/Notifications";
 import { Analytics } from "./components/pages/Analytics";
 import { Settings } from "./components/pages/Settings";
-import { ProductCatalogue } from "./components/pages/ProductCatalogue";
-import { ProductImages } from "./components/pages/ProductImages";
-import { CatalogueReconciliation } from "./components/pages/CatalogueReconciliation";
+import { CatalogueManagement } from "./components/pages/CatalogueManagement";
 import { supabase } from "../lib/supabase";
 import RequestsCenter from "./components/pages/RequestsCenter";
 import { NotificationService } from "../services/notificationService";
@@ -398,19 +394,9 @@ export default function App() {
       icon: <BarChart3 className="w-4 h-4" />,
     },
     {
-      id: "catalogue",
-      label: "Product Catalogue",
+      id: "catalogue-management",
+      label: "Catalogue Management",
       icon: <PackageSearch className="w-4 h-4" />,
-    },
-    {
-      id: "product-images",
-      label: "Product Images",
-      icon: <ImageIcon className="w-4 h-4" />,
-    },
-    {
-      id: "catalogue-reconciliation",
-      label: "Catalogue Reconciliation",
-      icon: <GitMerge className="w-4 h-4" />,
     },
     {
       id: "settings",
@@ -680,9 +666,7 @@ export default function App() {
             <Settings />
           )}
 
-          {currentTab === "catalogue" && <ProductCatalogue />}
-          {currentTab === "product-images" && <ProductImages />}
-          {currentTab === "catalogue-reconciliation" && <CatalogueReconciliation />}
+          {currentTab === "catalogue-management" && <CatalogueManagement />}
 
           {currentTab !== "dashboard" &&
             currentTab !== "vendors" &&
@@ -700,9 +684,7 @@ export default function App() {
             currentTab !== "notifications" &&
             currentTab !== "analytics" &&
             currentTab !== "settings" &&
-            currentTab !== "catalogue" &&
-            currentTab !== "product-images" &&
-            currentTab !== "catalogue-reconciliation" && (
+            currentTab !== "catalogue-management" && (
               <div className="bg-white border border-[#E2E8F0] rounded-xl p-16 text-center text-xs font-medium text-[#94A3B8]">
                 The{" "}
                 <span className="capitalize text-[#475569] font-semibold">
