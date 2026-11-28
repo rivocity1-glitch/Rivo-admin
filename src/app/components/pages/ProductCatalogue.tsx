@@ -53,6 +53,7 @@ export function ProductCatalogue(){
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState("");
  const [editing,setEditing]=useState<MasterProduct|null>(null);
+ const [isCreating,setIsCreating]=useState(false);
  const [aliasText,setAliasText]=useState("");
  const [bulkFile,setBulkFile]=useState<File|null>(null);
  const [showBulk,setShowBulk]=useState(false);
@@ -84,8 +85,14 @@ export function ProductCatalogue(){
  const filteredMasters=useMemo(()=>masters.filter(p=>[p.source_catalogue_id,p.name,p.brand,p.barcode,p.manufacturer,p.weight].some(v=>(v||"").toLowerCase().includes(query.toLowerCase().trim()))),[masters,query]);
  const currentAliases=editing?aliases.filter(a=>a.universal_product_id===editing.id):[];
 
- function openEdit(p:MasterProduct){setEditing(p);setMasterForm({name:p.name||"",brand:p.brand||"",category_id:p.category_id||"",barcode:p.barcode||"",manufacturer:p.manufacturer||"",weight:p.weight||"",unit:p.unit||"",description:p.description||""});setAliasText(aliases.filter(a=>a.universal_product_id===p.id).map(a=>a.alias).join("\n"));setImageQuery(p.name||"");setImageResults([]);setDirectImageUrl(p.image_url||"");setImageNotice("");setNotice("");}
+ function openEdit(p:MasterProduct){setIsCreating(false);setEditing(p);setMasterForm({name:p.name||"",brand:p.brand||"",category_id:p.category_id||"",barcode:p.barcode||"",manufacturer:p.manufacturer||"",weight:p.weight||"",unit:p.unit||"",description:p.description||""});setAliasText(aliases.filter(a=>a.universal_product_id===p.id).map(a=>a.alias).join("\n"));setImageQuery(p.name||"");setImageResults([]);setDirectImageUrl(p.image_url||"");setImageNotice("");setNotice("");}
 
+ function openCreate(){
+  setIsCreating(true);
+  setEditing({id:"",source_catalogue_id:null,name:"",brand:null,category_id:null,barcode:null,manufacturer:null,unit:null,weight:null,description:"",status:"active",image_url:null});
+  setMasterForm({name:"",brand:"",category_id:"",barcode:"",manufacturer:"",weight:"",unit:"",description:""});
+  setAliasText("");setImageQuery("");setImageResults([]);setDirectImageUrl("");setImageNotice("");setNotice("");
+ }
  async function importBulk(){
   if(!bulkFile)return;setBusy(true);setNotice("");
   try{
@@ -158,10 +165,17 @@ export function ProductCatalogue(){
   setBusy(true);setNotice("");
   try{
    const payload={name:masterForm.name.trim(),brand:masterForm.brand.trim()||null,category_id:masterForm.category_id||null,barcode:masterForm.barcode.trim()||null,manufacturer:masterForm.manufacturer.trim()||null,unit:masterForm.unit.trim()||null,weight:masterForm.weight.trim()||null,description:masterForm.description.trim()||null};
-   const {error}=await supabase.from("universal_products").update(payload).eq("id",editing.id);
-   if(error)throw error;
-   setEditing({...editing,...payload});
-   setNotice("Master product details saved.");await load();
+   if(isCreating){
+    const {data,error}=await supabase.from("universal_products").insert({...payload,status:"active",image_url:null}).select("id,source_catalogue_id,name,brand,category_id,barcode,manufacturer,unit,weight,description,status,image_url").single();
+    if(error)throw error;
+    setEditing(data as MasterProduct);setIsCreating(false);
+    setNotice("Master product created. You can now add its image and aliases.");await load();
+   }else{
+    const {error}=await supabase.from("universal_products").update(payload).eq("id",editing.id);
+    if(error)throw error;
+    setEditing({...editing,...payload});
+    setNotice("Product details saved.");await load();
+   }
   }catch(e){setNotice(errorText(e));}finally{setBusy(false);}
  }
 
@@ -183,16 +197,16 @@ export function ProductCatalogue(){
  }
 
  return <section className="space-y-5">
-  <header className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Product Catalogue</h1><p className="mt-1 text-sm text-slate-500">Manage shared product details and search aliases. Vendors upload their own product photos and manage pricing and inventory.</p></div><button onClick={()=>setShowBulk(v=>!v)} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white inline-flex gap-2 items-center"><FileSpreadsheet size={16}/> Bulk add products</button></header>
+  <header className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Product Catalogue</h1><p className="mt-1 text-sm text-slate-500">Manage shared product details and search aliases. Vendors upload their own product photos and manage pricing and inventory.</p></div><div className="flex gap-2"><button onClick={openCreate} className="rounded-xl border border-emerald-600 px-4 py-2.5 text-sm font-semibold text-emerald-700">+ Add product</button><button onClick={()=>setShowBulk(v=>!v)} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white inline-flex gap-2 items-center"><FileSpreadsheet size={16}/> Import CSV</button></div></header>
   {notice&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{notice}</div>}
-  {showBulk&&<div className="rounded-xl border bg-white p-4 space-y-3"><div className="flex items-center justify-between"><h2 className="font-bold">Bulk import master products (CSV)</h2><button onClick={()=>setShowBulk(false)}><X size={17}/></button></div><p className="text-xs text-slate-500">Upload the same CSV exported for Vendor Portal. Supports its legacy columns (Vendor Category, Product Category, Subcategory, Variant) and standard Product Name columns. Category, barcode, manufacturer, unit and pack size are mapped where available. Vendor price, MRP, GST, stock, batch and expiry are ignored.</p><input type="file" accept=".csv,text/csv,application/vnd.ms-excel" onChange={e=>setBulkFile(e.target.files?.[0]||null)} className="block w-full text-sm"/><div className="flex justify-end"><button disabled={!bulkFile||busy} onClick={()=>void importBulk()} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy?"Importing…":"Import CSV"}</button></div></div>}
+  {showBulk&&<div className="rounded-xl border bg-white p-4 space-y-3"><div className="flex items-center justify-between"><h2 className="font-bold">Import products from CSV</h2><button onClick={()=>setShowBulk(false)}><X size={17}/></button></div><p className="text-xs text-slate-500">Upload the same CSV exported for Vendor Portal. Supports its legacy columns (Vendor Category, Product Category, Subcategory, Variant) and standard Product Name columns. Category, barcode, manufacturer, unit and pack size are mapped where available. Vendor price, MRP, GST, stock, batch and expiry are ignored.</p><input type="file" accept=".csv,text/csv,application/vnd.ms-excel" onChange={e=>setBulkFile(e.target.files?.[0]||null)} className="block w-full text-sm"/><div className="flex justify-end"><button disabled={!bulkFile||busy} onClick={()=>void importBulk()} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy?"Importing…":"Import CSV"}</button></div></div>}
   <div className="rounded-xl border bg-white p-4"><div className="text-xs text-slate-500">Master products</div><div className="text-2xl font-bold">{masters.length}</div></div>
   <div className="rounded-xl border bg-white"><div className="flex gap-2 border-b p-3"><div className="relative flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search master products by name, brand or barcode" className="h-10 w-full rounded-lg border pl-9 pr-3 text-sm"/></div><button onClick={()=>void load()} className="rounded-lg border px-3"><RefreshCw size={16}/></button></div>
   <div className="rounded-xl border bg-white"><div className="border-b px-4 py-3"><h2 className="font-bold">Shared master products ({filteredMasters.length})</h2></div>
    {loading?<div className="p-8 text-center text-sm text-slate-500">Loading…</div>:filteredMasters.length===0?<div className="p-8 text-center text-sm text-slate-500">No master products found.</div>:<div className="divide-y">{filteredMasters.map(p=><div key={p.id} className="flex items-center gap-3 p-3"><div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-100 bg-white flex items-center justify-center">{p.image_url ? <img src={p.image_url} alt={p.name || "Product"} loading="lazy" className="h-full w-full object-contain" onError={e => { e.currentTarget.style.display = "none"; }} /> : <PackageSearch className="m-4 text-slate-300"/>}</div><div className="min-w-0 flex-1"><div className="font-semibold">{p.name||"Unnamed product"}</div><div className="text-xs text-slate-500">{p.source_catalogue_id ? `${p.source_catalogue_id} · ` : ""}{p.brand||"No brand"} · {aliases.filter(a=>a.universal_product_id===p.id).length} aliases</div></div><button onClick={()=>openEdit(p)} className="rounded-lg border px-3 py-2 text-xs font-semibold">Edit product</button></div>)}</div>}
   </div>
   </div>
-  {editing&&<div className="rounded-xl border bg-white p-4 space-y-5"><div className="flex items-start justify-between gap-3"><div><h2 className="font-bold text-lg">Edit master product</h2><p className="text-sm text-slate-500">{editing.name} {editing.weight||""} · {editing.brand||""}</p><p className="text-xs text-slate-500">Update shared product details and search aliases. Product photos are managed by vendors in Vendor Portal.</p></div><button onClick={()=>setEditing(null)} className="rounded-lg border p-2"><X size={16}/></button></div>
+  {editing&&<div className="rounded-xl border bg-white p-4 space-y-5"><div className="flex items-start justify-between gap-3"><div><h2 className="font-bold text-lg">{isCreating?"Add product":"Edit product"}</h2><p className="text-sm text-slate-500">{editing.name} {editing.weight||""} · {editing.brand||""}</p><p className="text-xs text-slate-500">Add or edit shared product details, search for a product image, and set alternate names vendors may use.</p></div><button onClick={()=>{setEditing(null);setIsCreating(false);}} className="rounded-lg border p-2"><X size={16}/></button></div>
    <section className="space-y-3 border-b pb-4">
     <h3 className="text-sm font-semibold">Basic product details</h3>
     <div className="grid gap-3 sm:grid-cols-2">
