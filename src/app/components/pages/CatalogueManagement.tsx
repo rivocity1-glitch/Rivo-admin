@@ -1,6 +1,6 @@
 import React from "react";
-import { ProductCatalogue } from "./ProductCatalogue";
+import SmartCatalogueImport from "./SmartCatalogueImport";
 
 export function CatalogueManagement() {
-  return <ProductCatalogue />;
+  return <SmartCatalogueImport />;
 }
