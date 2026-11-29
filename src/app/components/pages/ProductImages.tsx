@@ -197,6 +197,37 @@ export function ProductImages() {
       });
       if (uploadError) throw uploadError;
       const { data: publicData } = supabase.storage.from(BUCKET).getPublicUrl(objectPath);
+      // Keep the canonical field and shared gallery in sync. Customer and
+      // vendor apps read the gallery first and use universal_products.image_url
+      // as the compatibility fallback.
+      const { error: demoteError } = await supabase.from("universal_product_images")
+        .update({ is_primary: false })
+        .eq("universal_product_id", item.product.id);
+      if (demoteError) throw demoteError;
+
+      const { data: existingGalleryImage, error: galleryReadError } = await supabase
+        .from("universal_product_images")
+        .select("id")
+        .eq("universal_product_id", item.product.id)
+        .eq("image_url", publicData.publicUrl)
+        .maybeSingle();
+      if (galleryReadError) throw galleryReadError;
+
+      if (existingGalleryImage?.id) {
+        const { error: galleryUpdateError } = await supabase.from("universal_product_images")
+          .update({ is_primary: true, source: "admin" })
+          .eq("id", existingGalleryImage.id);
+        if (galleryUpdateError) throw galleryUpdateError;
+      } else {
+        const { error: galleryInsertError } = await supabase.from("universal_product_images").insert({
+          universal_product_id: item.product.id,
+          image_url: publicData.publicUrl,
+          is_primary: true,
+          source: "admin"
+        });
+        if (galleryInsertError) throw galleryInsertError;
+      }
+
       const { error: updateError } = await supabase.from("universal_products").update({
         image_url: publicData.publicUrl,
         candidate_image_url: null,
@@ -218,11 +249,22 @@ export function ProductImages() {
     }
   }
 
-  const exactUnapprovedMatches = queue.filter(item =>
+  // A folder can contain several images that all match one product name
+  // (for example front/back pack shots). Do not let bulk-add overwrite that
+  // product repeatedly; those rows must be reviewed and assigned individually.
+  const exactCandidateRows = queue.filter(item =>
     item.status === "matched" &&
     !!item.product &&
     !item.product.image_url &&
     /^(Exact catalogue code|Exact barcode|Exact catalogue UUID|Exact product name)/.test(item.matchReason)
+  );
+  const exactMatchCounts = new Map<string, number>();
+  exactCandidateRows.forEach(item => {
+    const productId = item.product!.id;
+    exactMatchCounts.set(productId, (exactMatchCounts.get(productId) || 0) + 1);
+  });
+  const exactUnapprovedMatches = exactCandidateRows.filter(item =>
+    exactMatchCounts.get(item.product!.id) === 1
   );
 
   async function approveAllExactMatches() {
