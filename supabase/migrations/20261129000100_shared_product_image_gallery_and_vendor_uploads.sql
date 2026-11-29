@@ -21,7 +21,7 @@ ALTER TABLE public.universal_product_images
 CREATE INDEX IF NOT EXISTS universal_product_images_product_order_idx
   ON public.universal_product_images (universal_product_id, is_primary DESC, created_at ASC);
 
-CREATE UNIQUE INDEX IF NOT EXISTS universal_product_images_product_url_uidx
+CREATE INDEX IF NOT EXISTS universal_product_images_product_url_idx
   ON public.universal_product_images (universal_product_id, image_url);
 
 ALTER TABLE public.universal_product_images ENABLE ROW LEVEL SECURITY;
@@ -84,6 +84,6 @@ WITH CHECK (
     FROM public.vendors v
     JOIN public.products p ON p.vendor_id = v.id
     WHERE v.auth_user_id = auth.uid()
-      AND name LIKE 'vendor-products/' || v.id::text || '/' || p.id::text || '/%'
+      AND storage.objects.name LIKE 'vendor-products/' || v.id::text || '/' || p.id::text || '/%'
   )
 );
