@@ -114,7 +114,18 @@ export default function CatalogueMediaManager(){
     if(error)throw error;
    }
    if(primary){const {error}=await supabase.from("universal_product_images").update({is_primary:false}).eq("universal_product_id",selected.id);if(error)throw error;const {error:primaryError}=await supabase.from("universal_product_images").update({is_primary:true}).eq("universal_product_id",selected.id).eq("image_url",primary);if(primaryError)throw primaryError;}
+   const previousDefault=selected.image_url||media.find(x=>x.is_primary)?.image_url||null;
    const {error:masterError}=await supabase.from("universal_products").update({image_url:primary,candidate_image_url:null,verification_status:primary?"approved":"pending",data_review_status:primary?"approved":"pending"}).eq("id",selected.id);if(masterError)throw masterError;
+   // Refresh listings that inherited the old shared default, without touching
+   // vendor-owned overrides (which have a different URL or a JSON image array).
+   if(previousDefault&&previousDefault!==primary){
+    const {error:refreshError}=await supabase.from("products").update({image_url:primary}).eq("universal_product_id",selected.id).eq("image_url",previousDefault);
+    if(refreshError)throw refreshError;
+   }
+   if(primary){
+    const {error:fillMissingError}=await supabase.from("products").update({image_url:primary}).eq("universal_product_id",selected.id).is("image_url",null);
+    if(fillMissingError)throw fillMissingError;
+   }
    const {data:allAliases,error:aliasReadError}=await supabase.from("universal_product_aliases").select("universal_product_id,alias");
    if(aliasReadError)throw aliasReadError;
    const wanted=[...new Set(aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
