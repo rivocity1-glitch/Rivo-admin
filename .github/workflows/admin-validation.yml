@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - admin-full-audit-optimization
+      - improving
   pull_request:
     branches:
       - main
