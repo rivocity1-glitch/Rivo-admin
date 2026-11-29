@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import {Search,Upload,Image as ImageIcon,Loader2,Save,Plus,Trash2,CheckCircle2,ArrowLeft,ExternalLink,PackageSearch} from "lucide-react";
 import {supabase} from "../../../lib/supabase";
 
-type Master={id:string;name:string;brand:string|null;source_catalogue_id:string|null;barcode:string|null;weight:string|null;image_url:string|null};
+type Master={id:string;name:string;brand:string|null;source_catalogue_id:string|null;barcode:string|null;weight:string|null;image_url:string|null;candidate_image_url?:string|null};
 type Media={id?:string;image_url:string;is_primary:boolean;source?:string};
 type Result={name:string;image:string;source:string;sourceUrl:string;license:string;barcode?:string;exactBarcode?:boolean};
 const validUrl=(s:string)=>/^https?:\/\//i.test(s.trim());
@@ -18,13 +18,13 @@ export default function CatalogueMediaManager(){
  const fileRef=useRef<HTMLInputElement>(null);
  const load=async()=>{
   setLoading(true);setError("");
-  try{const all:Master[]=[];for(let from=0;;from+=1000){const {data,error}=await supabase.from("universal_products").select("id,name,brand,source_catalogue_id,barcode,weight,image_url").order("name").range(from,from+999);if(error)throw error;all.push(...(data||[]) as Master[]);if(!data||data.length<1000)break;}setProducts(all);}
+  try{const all:Master[]=[];for(let from=0;;from+=1000){const {data,error}=await supabase.from("universal_products").select("id,name,brand,source_catalogue_id,barcode,weight,image_url,candidate_image_url").order("name").range(from,from+999);if(error)throw error;all.push(...(data||[]) as Master[]);if(!data||data.length<1000)break;}setProducts(all);}
   catch(e:any){setError(e.message||"Could not load shared catalogue.");}finally{setLoading(false);}
  };
  useEffect(()=>{void load();},[]);
  const filtered=useMemo(()=>{const q=query.trim().toLowerCase();return (q?products.filter(p=>[p.name,p.brand,p.source_catalogue_id,p.barcode].some(v=>String(v||"").toLowerCase().includes(q))):products).slice(0,150);},[products,query]);
  const open=async(p:Master)=>{
-  setSelected(p);setError("");setMessage("");setFiles([]);setPreviews([]);setResults([]);setUrl("");
+  setSelected(p);setError("");setMessage("");setFiles([]);setPreviews([]);setResults([]);setUrl(p.candidate_image_url||"");
   try{
    const [{data:gallery,error:gError},{data:aliasRows,error:aError}]=await Promise.all([
     supabase.from("universal_product_images").select("id,image_url,is_primary,source").eq("universal_product_id",p.id).order("is_primary",{ascending:false}).order("created_at"),
@@ -32,7 +32,7 @@ export default function CatalogueMediaManager(){
    ]);
    if(gError)throw gError;if(aError)throw aError;
    const entries:Media[]=(gallery||[]).map((x:any)=>({id:x.id,image_url:x.image_url,is_primary:!!x.is_primary,source:x.source}));
-   if(p.image_url&&!entries.some((x:any)=>x.image_url===p.image_url))entries.unshift({image_url:p.image_url,is_primary:true,source:"catalogue"});
+   if(p.image_url&&!entries.some((x:any)=>x.image_url===p.image_url))entries.unshift({image_url:p.image_url,is_primary:true,source:"catalogue"});\n   if(!p.image_url&&p.candidate_image_url)setMessage("A candidate image is available from the product import. Verify the exact pack before approving it.");
    setMedia(entries.slice(0,5));setAliases([...((aliasRows||[]).map((x:any)=>x.alias).slice(0,4)),...Array(4).fill("")].slice(0,4));
   }catch(e:any){setError(e.message||"Could not load product media and aliases.");}
  };
@@ -114,7 +114,7 @@ export default function CatalogueMediaManager(){
     if(error)throw error;
    }
    if(primary){const {error}=await supabase.from("universal_product_images").update({is_primary:false}).eq("universal_product_id",selected.id);if(error)throw error;const {error:primaryError}=await supabase.from("universal_product_images").update({is_primary:true}).eq("universal_product_id",selected.id).eq("image_url",primary);if(primaryError)throw primaryError;}
-   const {error:masterError}=await supabase.from("universal_products").update({image_url:primary}).eq("id",selected.id);if(masterError)throw masterError;
+   const {error:masterError}=await supabase.from("universal_products").update({image_url:primary,candidate_image_url:null,verification_status:primary?"approved":"pending",data_review_status:primary?"approved":"pending"}).eq("id",selected.id);if(masterError)throw masterError;
    const {data:allAliases,error:aliasReadError}=await supabase.from("universal_product_aliases").select("universal_product_id,alias");
    if(aliasReadError)throw aliasReadError;
    const wanted=[...new Set(aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
