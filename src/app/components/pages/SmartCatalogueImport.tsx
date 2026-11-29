@@ -114,7 +114,7 @@ export default function SmartCatalogueImport() {
         const source=selected.find(r=>normalize(r.name)===normalize(p.name||"")&&normalize(r.brand)===normalize(p.brand||"")&&normalize(r.weight)===normalize(p.weight||""));
         return { ...source!,id:p.id,name:p.name||source!.name,brand:p.brand||"",category_id:p.category_id||"",imageUrl:p.image_url||"",imageQuery:p.name||source!.name, imageResults:[],imageMessage:"",searching:false,savingImage:false,aliases:["","","",""] };
       });
-      setRows(insertedRows);setStage("images");setNotice(`Created ${insertedRows.length} master products. Now select an image and add alternate names for each product.`);
+      setRows(insertedRows);setStage("images");setNotice(`Created ${insertedRows.length} master products. Image discovery is optional. Add alternate vendor names to improve matching; products can be listed before a default image is available.`);
     }catch(e:any){setError(e?.message||"Product import failed.");}
     finally{setBusy(false);}
   };
@@ -161,7 +161,7 @@ export default function SmartCatalogueImport() {
 
   return <div className="w-full space-y-6">
     <div className="flex items-center justify-between gap-3 flex-wrap">
-      <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Smart Product Import</h1><p className="mt-1 text-sm text-slate-500">Import a wholesaler CSV, review shared product details, then find and approve catalogue images.</p></div>
+      <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Smart Product Import</h1><p className="mt-1 text-sm text-slate-500">Import product identities from a wholesaler CSV. Product images are optional and can be discovered or approved separately.</p></div>
       {stage!=="upload"&&<button onClick={()=>{setRows([]);setStage("upload");setError("");setNotice("");}} className="rounded-lg border px-3 py-2 text-sm flex items-center gap-2"><ArrowLeft size={15}/> New CSV</button>}
     </div>
     {error&&<div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
@@ -181,7 +181,7 @@ export default function SmartCatalogueImport() {
     </>}
     {stage==="images"&&<>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3"><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Imported products</div><div className="mt-1 text-2xl font-bold">{rows.length}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Images saved</div><div className="mt-1 text-2xl font-bold text-emerald-700">{rows.filter(r=>!!r.imageUrl).length}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Images remaining</div><div className="mt-1 text-2xl font-bold">{rows.filter(r=>!r.imageUrl).length}</div></div></div>
-      <p className="text-sm text-slate-600">Select the correct image for each master product. Save up to four alternate vendor names so differently named listings can still match. Image selection does not set vendor price, stock or availability.</p>
+      <p className="text-sm text-slate-600">Review any available image suggestions when useful. Save up to four alternate vendor names so differently named listings can still match. Images do not control vendor price, stock or availability.</p>
       <div className="space-y-4">{rows.map(row=><div key={row.key} className="rounded-xl border bg-white p-4 space-y-3"><div className="flex flex-wrap items-center gap-3"><div className="h-20 w-20 shrink-0 rounded-lg border bg-slate-50 flex items-center justify-center overflow-hidden">{row.imageUrl?<img src={row.imageUrl} alt={row.name} className="h-full w-full object-contain"/>:<ImageIcon className="text-slate-300"/>}</div><div className="min-w-0 flex-1"><div className="font-semibold text-slate-900">{row.name}</div><div className="text-xs text-slate-500">{row.brand||"No brand"} · {row.weight||"Pack size not set"} · {row.barcode||"No barcode"}</div><div className="text-xs text-slate-400">{row.id}</div></div><span className="text-xs text-slate-500">{row.imageUrl?"Image selected":"Image not selected"}</span></div>
         <div className="grid gap-2 md:grid-cols-[1fr_auto]"><input value={row.imageQuery} onChange={e=>updateRow(row.key,{imageQuery:e.target.value})} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchImages(row.key);}}} placeholder="Search product image online" className="rounded-lg border px-3 py-2 text-sm"/><button disabled={row.searching} onClick={()=>void searchImages(row.key)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{row.searching?<Loader2 className="animate-spin"/>:<Search size={15}/>} Search images</button></div>
         {row.imageMessage&&<p className="text-xs text-slate-600">{row.imageMessage}</p>}
