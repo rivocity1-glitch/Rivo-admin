@@ -1293,13 +1293,13 @@ export function Settlements() {
       }
 
       if (selectedType === "vendor" && notifyVendorOnPayment) {
-        const notificationResult = await sendNotification({
-          userType: "vendor",
-          userId: entityId,
+        const { error: notificationError } = await supabase.from("notifications").insert({
+          recipient_id: entityId,
+          recipient_type: "vendor",
           title: "Vendor Payout Processed",
           message: vendorMessage,
           type: "settlement",
-          referenceId: settlementId,
+          reference_id: settlementId,
           metadata: {
             settlement_id: settlementId,
             amount: Number(selectedSettlement.amount || 0),
@@ -1307,9 +1307,11 @@ export function Settlements() {
             utr_number: formUtr.trim() || null,
             order_ids: orderIds,
           },
+          is_read: false,
+          created_at: paidAt,
         });
-        if (!notificationResult.success) {
-          console.error("Vendor payout notification failed:", notificationResult.error);
+        if (notificationError) {
+          console.error("Vendor payout notification failed:", notificationError);
           showToast("Payout recorded, but the vendor notification could not be sent.", "error");
         }
       }
