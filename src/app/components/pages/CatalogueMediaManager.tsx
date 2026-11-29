@@ -31,7 +31,7 @@ export default function CatalogueMediaManager(){
     supabase.from("universal_product_aliases").select("alias").eq("universal_product_id",p.id)
    ]);
    if(gError)throw gError;if(aError)throw aError;
-   const entries=(gallery||[]).map((x:any)=>({id:x.id,image_url:x.image_url,is_primary:!!x.is_primary,source:x.source}));
+   const entries:Media[]=(gallery||[]).map((x:any)=>({id:x.id,image_url:x.image_url,is_primary:!!x.is_primary,source:x.source}));
    if(p.image_url&&!entries.some((x:any)=>x.image_url===p.image_url))entries.unshift({image_url:p.image_url,is_primary:true,source:"catalogue"});
    setMedia(entries.slice(0,5));setAliases([...((aliasRows||[]).map((x:any)=>x.alias).slice(0,4)),...Array(4).fill("")].slice(0,4));
   }catch(e:any){setError(e.message||"Could not load product media and aliases.");}
