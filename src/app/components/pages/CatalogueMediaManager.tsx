@@ -102,7 +102,7 @@ export default function CatalogueMediaManager(){
    const current=media.map(x=>x.image_url).filter(validUrl);
    const manual=url.trim();
    if(manual&&!validUrl(manual))throw new Error("Enter a valid http or https image URL.");
-   const combined=[...current,...uploaded,...(manual?[manual]:[])].filter((v,i,a)=>a.indexOf(v)===i).slice(0,5);
+   const combined=[...(manual?[manual]:[]),...uploaded,...current].filter((v,i,a)=>a.indexOf(v)===i).slice(0,5);
    const primary=manual||combined[0]||null;
    const {data:existing,error:readError}=await supabase.from("universal_product_images").select("image_url").eq("universal_product_id",selected.id);
    if(readError)throw readError;
