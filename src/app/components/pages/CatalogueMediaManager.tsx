@@ -134,7 +134,7 @@ export default function CatalogueMediaManager(){
    const {error:deleteAliasError}=await supabase.from("universal_product_aliases").delete().eq("universal_product_id",selected.id);
    if(deleteAliasError)throw deleteAliasError;
    if(wanted.length){const {error:insertAliasError}=await supabase.from("universal_product_aliases").insert(wanted.map(alias=>({universal_product_id:selected.id,alias})));if(insertAliasError)throw insertAliasError;}
-   const next={...selected,image_url:primary};setSelected(next);setProducts(prev=>prev.map(p=>p.id===selected.id?next:p));setMedia(combined.map((image_url,i)=>({image_url,is_primary:i===0})));setFiles([]);previews.forEach(URL.revokeObjectURL);setPreviews([]);setUrl("");setMessage("Product media and aliases saved to the shared catalogue.");
+   const next={...selected,image_url:primary,candidate_image_url:null};setSelected(next);setProducts(prev=>prev.map(p=>p.id===selected.id?next:p));setMedia(combined.map(image_url=>({image_url,is_primary:image_url===primary})));setFiles([]);previews.forEach(URL.revokeObjectURL);setPreviews([]);setUrl("");setMessage("Product media and aliases saved to the shared catalogue.");
   }catch(e:any){setError(e.message||"Could not save product media.");}finally{setBusy(false);}
  };
  const selectShared=(p:Master)=>{setUrl(p.image_url||"");setMessage(`Selected the existing Rivo catalogue image from ${p.name}. Save to attach it to this product.`);};
