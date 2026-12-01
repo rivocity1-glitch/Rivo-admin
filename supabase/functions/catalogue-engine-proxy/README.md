@@ -36,6 +36,12 @@ Set these in the Supabase project used by Rivo apps:
 
 The standard `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` secrets must also exist. Never expose the service-role key or Engine keys in app environment variables.
 
+## Database migration prerequisite
+
+Apply `supabase/migrations/20261201000000_vendor_master_image_isolation.sql` before enabling the new image workflow. It removes exact master-image URL copies from vendor listing image fields while preserving other vendor-owned image URLs, removes the public SELECT policy on `universal_product_images`, and allows authenticated customers and Admin users to read that metadata. It also defensively removes the legacy vendor-to-master image sync trigger.
+
+The `product-images` Storage bucket remains public in the existing image-manager migration. The isolation enforced here is that vendor application accounts cannot query master-image metadata and vendor product rows do not contain copied master-image URLs; anyone who already knows a public object URL can still retrieve that object. If strict object-level confidentiality is required, the bucket and Customer App delivery flow must be migrated to private objects and customer-authorized signed URLs.
+
 ## Deploy
 
 After the Engine has been deployed and its role keys generated:
