@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   Download,
@@ -106,7 +106,7 @@ function CandidatePreview({ candidateId }: { candidateId: string }) {
     const element = imageRef.current;
     if (!element) return;
 
-    const load = async () => {
+    const load = useCallback(async () => {
       try {
         const blob = await invokeBlob("admin_candidate_file", { candidate_id: candidateId });
         if (!active) return;
@@ -180,9 +180,9 @@ export default function CatalogueEngineQueue() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [status]);
 
-  useEffect(() => { void load(); }, [status]);
+  useEffect(() => { void load(); }, [load]);
 
   const suggest = async (candidate: Candidate) => {
     setBusyId(candidate.id);
