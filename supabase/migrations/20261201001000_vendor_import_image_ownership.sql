@@ -92,7 +92,7 @@ BEGIN
     ) VALUES (
       v_name, v_brand, nullif(trim(p_product->>'description'),''), v_category_id,
       v_barcode, nullif(trim(p_product->>'manufacturer'),''), nullif(trim(p_product->>'unit'),''),
-      coalesce(v_weight, nullif(trim(p_product->>'weight'),'')), NULL, v_image, 'active',
+      coalesce(v_weight, nullif(trim(p_product->>'weight'),'')), NULL, NULL, 'active',
       nullif(trim(p_product->>'productVariant'),''), nullif(trim(p_product->>'packSize'),''),
       'RC-P' || lpad(nextval('public.rivocity_product_code_seq')::text, 5, '0')
     ) RETURNING id INTO v_universal_id;
@@ -103,7 +103,6 @@ BEGIN
       category_id = coalesce(category_id, v_category_id),
       manufacturer = coalesce(nullif(trim(manufacturer),''), nullif(trim(p_product->>'manufacturer'),'')),
       description = coalesce(nullif(trim(description),''), nullif(trim(p_product->>'description'),'')),
-      candidate_image_url = coalesce(nullif(trim(candidate_image_url),''), v_image),
       product_variant = coalesce(nullif(trim(product_variant),''), nullif(trim(p_product->>'productVariant'),'')),
       pack_size = coalesce(nullif(trim(pack_size),''), nullif(trim(p_product->>'packSize'),'')),
       weight = coalesce(nullif(trim(weight),''), v_weight),
