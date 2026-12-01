@@ -286,6 +286,11 @@ export default function CatalogueEngineQueue() {
     setError("");
     setNotice("Publishing approved image to the shared catalogue…");
     try {
+      const diagnosticResult = await invokeJson("admin_diagnostics");
+      setDiagnostics(diagnosticResult?.checks || {});
+      if (diagnosticResult?.status !== "ready" || diagnosticResult?.checks?.storage_bucket?.public !== true) {
+        throw new Error("Supabase diagnostics are not ready. Confirm catalogue tables and a public product-images bucket before publishing.");
+      }
       const blob = await invokeBlob("admin_candidate_file", { candidate_id: candidate.id });
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || !authData.user) throw new Error("Admin session expired. Sign in again.");
