@@ -10,6 +10,7 @@ This Supabase Edge Function is the trusted bridge between Rivo apps and the stan
 | `vendor_match_batch` | Authenticated vendor | `POST /api/v1/matches/batch` |
 | `vendor_csv_import` | Authenticated vendor | `POST /api/v1/imports/csv` |
 | `customer_search` | Authenticated customer | `POST /api/v1/search` |
+| `admin_match` | Authenticated super admin | `POST /api/v1/matches` |
 | `admin_diagnostics` | Authenticated admin | `GET /api/v1/diagnostics` |
 | `admin_cache_clear` | Authenticated admin | `POST /api/v1/cache/clear` |
 | `admin_candidate_list` | Authenticated admin | `GET /api/v1/images/candidates` |
