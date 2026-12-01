@@ -170,7 +170,7 @@ export default function CatalogueEngineQueue() {
       setCandidates(rows);
       setMatches({});
       setSelectedProducts({});
-      setRights(Object.fromEntries(rows.map((row: Candidate) => [row.id, RIGHTS.some(x => x.value === row.rights_status) ? row.rights_status : "licensed"])));
+      setRights(Object.fromEntries(rows.map((row: Candidate) => [row.id, RIGHTS.some(x => x.value === row.rights_status) ? row.rights_status : ""])));
       setNotes(Object.fromEntries(rows.map((row: Candidate) => [row.id, row.rights_note || ""])));
       setNotice(rows.length ? `Loaded ${rows.length} image candidates.` : "No candidates in this queue.");
     } catch (e: any) {
@@ -203,6 +203,10 @@ export default function CatalogueEngineQueue() {
     const selected = selectedProducts[candidate.id];
     if (action === "approve_for_export" && !selected?.product_id) {
       setError("Select a master product before approving this image.");
+      return;
+    }
+    if (action === "approve_for_export" && !RIGHTS.some(option => option.value === rights[candidate.id])) {
+      setError("Select the actual usage-rights status before approving.");
       return;
     }
     if (action === "approve_for_export" && !notes[candidate.id]?.trim()) {
@@ -514,12 +518,13 @@ export default function CatalogueEngineQueue() {
                       )}
                       {selected && <p className="text-xs text-emerald-700">Selected: {selected.name} ({selected.product_id})</p>}
                       <div className="grid gap-2 sm:grid-cols-2">
-                        <select value={rights[candidate.id] || "licensed"} onChange={e => setRights(current => ({ ...current, [candidate.id]: e.target.value }))} className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs">
+                        <select value={rights[candidate.id] || ""} onChange={e => setRights(current => ({ ...current, [candidate.id]: e.target.value }))} className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs">
+                          <option value="">Select usage rights</option>
                           {RIGHTS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
                         <input value={notes[candidate.id] || ""} onChange={e => setNotes(current => ({ ...current, [candidate.id]: e.target.value }))} placeholder="Licence / permission evidence" className="h-9 min-w-0 rounded-lg border border-slate-300 px-2 text-xs" />
                       </div>
-                      <button onClick={() => void review(candidate, "approve_for_export")} disabled={busy || !selected?.product_id} className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                      <button onClick={() => void review(candidate, "approve_for_export")} disabled={busy || !selected?.product_id || !RIGHTS.some(option => option.value === rights[candidate.id]) || !notes[candidate.id]?.trim()} className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
                         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Approve for publishing
                       </button>
                       <button onClick={() => void review(candidate, "reject")} disabled={busy} className="ml-2 inline-flex h-9 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"><XCircle className="h-4 w-4" /> Reject</button>
