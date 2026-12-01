@@ -326,11 +326,6 @@ export default function CatalogueEngineQueue() {
   };
 
   const cleanupLegacySharedImages = async () => {
-    const confirmed = window.confirm(
-      "Remove exact master-catalogue image URL copies from vendor product rows? Vendor-specific image URLs are preserved. Customer product pages will continue using the linked master image."
-    );
-    if (!confirmed) return;
-
     setBusyId("cleanup");
     setError("");
     setNotice("Scanning master and vendor image URLs…");
@@ -354,9 +349,8 @@ export default function CatalogueEngineQueue() {
         return;
       }
 
+      const updates: Array<{ id: string; image_url: string | null }> = [];
       let scanned = 0;
-      let changed = 0;
-      let failed = 0;
       for (let from = 0; ; from += 500) {
         const { data, error } = await supabase
           .from("products")
@@ -373,20 +367,40 @@ export default function CatalogueEngineQueue() {
           if (!images.length) continue;
           const vendorImages = images.filter(url => !masterUrls.has(url));
           if (vendorImages.length === images.length) continue;
-          const nextValue = vendorImages.length
-            ? (vendorImages.length === 1 ? vendorImages[0] : JSON.stringify(vendorImages))
-            : null;
-          const { error: updateError } = await supabase
-            .from("products")
-            .update({ image_url: nextValue })
-            .eq("id", row.id);
-          if (updateError) failed++;
-          else changed++;
+          updates.push({
+            id: row.id,
+            image_url: vendorImages.length
+              ? (vendorImages.length === 1 ? vendorImages[0] : JSON.stringify(vendorImages))
+              : null,
+          });
         }
-
         if (rows.length < 500) break;
       }
-      setNotice(`Cleanup complete. Scanned ${scanned} vendor rows; removed shared image URLs from ${changed}; failed updates: ${failed}. Vendor-specific image URLs were retained.`);
+
+      if (!updates.length) {
+        setNotice(`Scanned ${scanned} vendor rows. No exact shared-image URL copies were found.`);
+        return;
+      }
+      const confirmed = window.confirm(
+        `Found ${updates.length} vendor product rows containing exact master-image URL copies. Remove only those shared URLs and preserve all other vendor image URLs?`
+      );
+      if (!confirmed) {
+        setNotice(`Preview complete: ${updates.length} vendor rows would change. No changes were made.`);
+        return;
+      }
+
+      let changed = 0;
+      let failed = 0;
+      for (let offset = 0; offset < updates.length; offset += 25) {
+        const batch = updates.slice(offset, offset + 25);
+        const results = await Promise.all(batch.map(async row => {
+          const { error } = await supabase.from("products").update({ image_url: row.image_url }).eq("id", row.id);
+          return !error;
+        }));
+        changed += results.filter(Boolean).length;
+        failed += results.filter(result => !result).length;
+      }
+      setNotice(`Cleanup complete. Scanned ${scanned} vendor rows; updated ${changed}; failed updates: ${failed}. Vendor-specific image URLs were retained.`);
     } catch (e: any) {
       setError(e?.message || "Could not clean legacy shared image URL copies.");
     } finally {
