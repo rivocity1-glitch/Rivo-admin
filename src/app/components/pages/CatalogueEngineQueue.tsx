@@ -134,11 +134,11 @@ function CandidatePreview({ candidateId }: { candidateId: string }) {
   }, [candidateId]);
 
   return (
-    <div className="flex h-48 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <div ref={imageRef} className="flex h-48 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
       {src ? (
-        <img ref={imageRef} src={src} alt="Candidate product" className="h-full w-full object-contain" />
+        <img src={src} alt="Candidate product" className="h-full w-full object-contain" />
       ) : (
-        <div ref={imageRef} className="flex flex-col items-center gap-2 text-xs text-slate-400">
+        <div className="flex flex-col items-center gap-2 text-xs text-slate-400">
           <ImageIcon className="h-8 w-8" />
           {failed ? "Preview unavailable" : "Image preview loads when visible"}
         </div>
