@@ -40,6 +40,7 @@ type Action =
   | "vendor_match_batch"
   | "vendor_csv_import"
   | "customer_search"
+  | "admin_match"
   | "admin_diagnostics"
   | "admin_cache_clear"
   | "admin_candidate_list"
@@ -88,6 +89,7 @@ function resolveAction(action: Action, payload: Record<string, unknown>): ProxyC
     vendor_match_batch: { role: "vendor", method: "POST", path: "/api/v1/matches/batch", bodyMode: "json" },
     vendor_csv_import: { role: "vendor", method: "POST", path: "/api/v1/imports/csv", bodyMode: "multipart" },
     customer_search: { role: "customer", method: "POST", path: "/api/v1/search", bodyMode: "json" },
+    admin_match: { role: "admin", method: "POST", path: "/api/v1/matches", bodyMode: "json" },
     admin_diagnostics: { role: "admin", method: "GET", path: "/api/v1/diagnostics", bodyMode: "none" },
     admin_cache_clear: { role: "admin", method: "POST", path: "/api/v1/cache/clear", bodyMode: "none" },
     admin_candidate_list: { role: "admin", method: "GET", path: "/api/v1/images/candidates", bodyMode: "none" },
