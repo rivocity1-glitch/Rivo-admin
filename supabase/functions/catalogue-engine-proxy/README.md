@@ -21,7 +21,7 @@ This Supabase Edge Function is the trusted bridge between Rivo apps and the stan
 | `admin_upload_image(s)` | Authenticated admin | `POST /api/v1/images/candidates(/batch)` |
 | `admin_archive_inspect/import` | Authenticated admin | `POST /api/v1/images/archives/inspect` or `/import` |
 
-The function verifies the caller's Supabase access token and checks the caller against the corresponding `vendors`, `customers`, or `admin_users` table before forwarding the request. It does not accept arbitrary upstream URLs or arbitrary Engine paths. Candidate IDs are validated before dynamic paths are built. Image files and ZIP exports are streamed through the proxy without converting them to text. The Admin catalogue page uses `admin_review` to approve rights, publish an approved image to Supabase Storage, and then mark the queue record as `published`.
+The function verifies the caller's Supabase access token and checks the caller against the corresponding `vendors`, `customers`, or `admin_users` table before forwarding the request. Admin actions require `admin_users.role = super_admin`. It does not accept arbitrary upstream URLs or arbitrary Engine paths. Candidate IDs are validated before dynamic paths are built. Image files and ZIP exports are streamed through the proxy without converting them to text. The Admin catalogue page uses `admin_review` to approve rights, publish an approved image to Supabase Storage, and then mark the queue record as `published`.
 
 ## Required Supabase secrets
 
