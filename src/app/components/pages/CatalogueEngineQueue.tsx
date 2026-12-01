@@ -210,7 +210,12 @@ export default function CatalogueEngineQueue() {
       const rows: Match[] = Array.isArray(data?.matches) ? data.matches : [];
       setMatches(current => ({ ...current, [candidate.id]: rows }));
       const preferred = rows.find(row => row.product_id === candidate.suggested_product_id) || rows[0];
-      if (preferred) setSelectedProducts(current => ({ ...current, [candidate.id]: preferred }));
+      setSelectedProducts(current => {
+        const next = { ...current };
+        if (preferred) next[candidate.id] = preferred;
+        else delete next[candidate.id];
+        return next;
+      });
       setNotice(rows.length ? `Found ${rows.length} possible master products for ${candidate.original_filename}.` : "No likely master product found. Check the filename or use the existing Catalogue Management search.");
     } catch (e: any) {
       setError(e?.message || "Could not suggest a master product.");
@@ -231,7 +236,12 @@ export default function CatalogueEngineQueue() {
       const data = await invokeJson("admin_match", { name: query });
       const rows: Match[] = Array.isArray(data?.matches) ? data.matches : [];
       setMatches(current => ({ ...current, [candidate.id]: rows }));
-      if (rows.length) setSelectedProducts(current => ({ ...current, [candidate.id]: rows[0] }));
+      setSelectedProducts(current => {
+        const next = { ...current };
+        if (rows.length) next[candidate.id] = rows[0];
+        else delete next[candidate.id];
+        return next;
+      });
       setNotice(rows.length ? `Found ${rows.length} possible master products for "${query}".` : "No matching master product found.");
     } catch (e: any) {
       setError(e?.message || "Master catalogue search failed.");
