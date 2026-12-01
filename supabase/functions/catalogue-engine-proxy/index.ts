@@ -23,6 +23,9 @@ const ALLOWED_ORIGINS = (Deno.env.get("RIVO_ALLOWED_ORIGINS") || "")
 if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error("Supabase environment variables are missing.");
 }
+if (!ALLOWED_ORIGINS.length) {
+  throw new Error("RIVO_ALLOWED_ORIGINS must contain the exact Rivo web app origins.");
+}
 
 const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
