@@ -15,13 +15,13 @@ This Supabase Edge Function is the trusted bridge between Rivo apps and the stan
 | `admin_candidate_list` | Authenticated admin | `GET /api/v1/images/candidates` |
 | `admin_candidate_file` | Authenticated admin | `GET /api/v1/images/candidates/{id}/file` |
 | `admin_suggest_match` | Authenticated admin | `POST /api/v1/images/candidates/{id}/suggest-match` |
-| `admin_review` | Authenticated admin | `POST /api/v1/images/candidates/{id}/review` |
+| `admin_review` | Authenticated admin | `POST /api/v1/images/candidates/{id}/review` (approve, reject, or mark published) |
 | `admin_export` | Authenticated admin | `GET /api/v1/images/export` |
 | `admin_collect_url(s)` | Authenticated admin | `POST /api/v1/images/collect-url(s)` |
 | `admin_upload_image(s)` | Authenticated admin | `POST /api/v1/images/candidates(/batch)` |
 | `admin_archive_inspect/import` | Authenticated admin | `POST /api/v1/images/archives/inspect` or `/import` |
 
-The function verifies the caller's Supabase access token and checks the caller against the corresponding `vendors`, `customers`, or `admin_users` table before forwarding the request. It does not accept arbitrary upstream URLs or arbitrary Engine paths. Candidate IDs are validated before dynamic paths are built. Image files and ZIP exports are streamed through the proxy without converting them to text.
+The function verifies the caller's Supabase access token and checks the caller against the corresponding `vendors`, `customers`, or `admin_users` table before forwarding the request. It does not accept arbitrary upstream URLs or arbitrary Engine paths. Candidate IDs are validated before dynamic paths are built. Image files and ZIP exports are streamed through the proxy without converting them to text. The Admin catalogue page uses `admin_review` to approve rights, publish an approved image to Supabase Storage, and then mark the queue record as `published`.
 
 ## Required Supabase secrets
 
