@@ -43,13 +43,13 @@ const RIGHTS = [
 ];
 
 function parseImageUrls(value: unknown): string[] {
-  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string" && /^https?:\\/\\//i.test(item.trim())).map(item => item.trim());
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string" && /^https?:\/\//i.test(item.trim())).map(item => item.trim());
   if (typeof value !== "string" || !value.trim()) return [];
   try {
     const parsed = JSON.parse(value);
-    if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === "string" && /^https?:\\/\\//i.test(item.trim())).map(item => item.trim());
+    if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === "string" && /^https?:\/\//i.test(item.trim())).map(item => item.trim());
   } catch { /* A plain URL is the legacy single-image format. */ }
-  return /^https?:\\/\\//i.test(value.trim()) ? [value.trim()] : [];
+  return /^https?:\/\//i.test(value.trim()) ? [value.trim()] : [];
 }
 
 async function invokeJson(action: string, payload: Record<string, unknown> = {}) {
