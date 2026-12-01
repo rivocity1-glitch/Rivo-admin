@@ -179,7 +179,7 @@ Deno.serve(async (req) => {
     if (contentType.toLowerCase().includes("multipart/form-data")) {
       form = await req.formData();
       action = String(form.get("proxy_action") || "") as Action;
-      payload = {};
+      payload = { candidate_id: String(form.get("candidate_id") || "") };
     } else {
       const body = await req.json();
       action = String(body?.action || "") as Action;
