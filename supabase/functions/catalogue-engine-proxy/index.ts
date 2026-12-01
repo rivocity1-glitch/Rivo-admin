@@ -118,7 +118,7 @@ function buildQuery(action: Action, payload: Record<string, unknown>) {
   if (action !== "admin_candidate_list") return "";
   const params = new URLSearchParams();
   const status = payload.status;
-  const allowedStatuses = ["pending", "approved_for_export", "rejected"];
+  const allowedStatuses = ["pending", "approved_for_export", "rejected", "published"];
   if (typeof status === "string" && allowedStatuses.includes(status)) params.set("status", status);
   const limit = Number(payload.limit || 100);
   params.set("limit", String(Number.isInteger(limit) ? Math.max(1, Math.min(500, limit)) : 100));
