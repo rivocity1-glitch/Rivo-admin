@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquare,
+  PackageSearch,
   RotateCcw,
   Settings as SettingsIcon,
   ShoppingBag,
@@ -33,6 +34,8 @@ import { Subscriptions } from "./components/pages/Subscriptions";
 import { Notifications } from "./components/pages/Notifications";
 import { Analytics } from "./components/pages/Analytics";
 import { Settings } from "./components/pages/Settings";
+import { CatalogueManagement } from "./components/pages/CatalogueManagement";
+import { CatalogueReconciliation } from "./components/pages/CatalogueReconciliation";
 import { supabase } from "../lib/supabase";
 import RequestsCenter from "./components/pages/RequestsCenter";
 import { NotificationService } from "../services/notificationService";
@@ -392,6 +395,16 @@ export default function App() {
       icon: <BarChart3 className="w-4 h-4" />,
     },
     {
+      id: "catalogue-management",
+      label: "Product Catalogue",
+      icon: <PackageSearch className="w-4 h-4" />,
+    },
+    {
+      id: "catalogue-reconciliation",
+      label: "Catalogue Reconciliation",
+      icon: <PackageSearch className="w-4 h-4" />,
+    },
+    {
       id: "settings",
       label: "Settings",
       icon: <SettingsIcon className="w-4 h-4" />,
@@ -659,6 +672,10 @@ export default function App() {
             <Settings />
           )}
 
+          {currentTab === "catalogue-management" && <CatalogueManagement />}
+
+          {currentTab === "catalogue-reconciliation" && <CatalogueReconciliation />}
+
           {currentTab !== "dashboard" &&
             currentTab !== "vendors" &&
             currentTab !== "riders" &&
@@ -674,7 +691,9 @@ export default function App() {
             currentTab !== "subscriptions" &&
             currentTab !== "notifications" &&
             currentTab !== "analytics" &&
-            currentTab !== "settings" && (
+            currentTab !== "settings" &&
+            currentTab !== "catalogue-management" &&
+            currentTab !== "catalogue-reconciliation" && (
               <div className="bg-white border border-[#E2E8F0] rounded-xl p-16 text-center text-xs font-medium text-[#94A3B8]">
                 The{" "}
                 <span className="capitalize text-[#475569] font-semibold">
