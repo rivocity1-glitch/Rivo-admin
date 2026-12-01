@@ -5,6 +5,7 @@ import {
   Image as ImageIcon,
   Loader2,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   Upload,
@@ -152,6 +153,7 @@ export default function CatalogueEngineQueue() {
   const [selectedProducts, setSelectedProducts] = useState<Record<string, Match>>({});
   const [rights, setRights] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [searchTerms, setSearchTerms] = useState<Record<string, string>>({});
   const [makePrimary, setMakePrimary] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -194,6 +196,27 @@ export default function CatalogueEngineQueue() {
       setNotice(rows.length ? `Found ${rows.length} possible master products for ${candidate.original_filename}.` : "No likely master product found. Check the filename or use the existing Catalogue Management search.");
     } catch (e: any) {
       setError(e?.message || "Could not suggest a master product.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const manualSearch = async (candidate: Candidate) => {
+    const query = (searchTerms[candidate.id] || "").trim();
+    if (!query) {
+      setError("Enter a product name or brand to search the master catalogue.");
+      return;
+    }
+    setBusyId(candidate.id);
+    setError("");
+    try {
+      const data = await invokeJson("admin_match", { name: query });
+      const rows: Match[] = Array.isArray(data?.matches) ? data.matches : [];
+      setMatches(current => ({ ...current, [candidate.id]: rows }));
+      if (rows.length) setSelectedProducts(current => ({ ...current, [candidate.id]: rows[0] }));
+      setNotice(rows.length ? `Found ${rows.length} possible master products for "${query}".` : "No matching master product found.");
+    } catch (e: any) {
+      setError(e?.message || "Master catalogue search failed.");
     } finally {
       setBusyId(null);
     }
@@ -506,6 +529,18 @@ export default function CatalogueEngineQueue() {
                       <button onClick={() => void suggest(candidate)} disabled={busy} className="inline-flex h-9 items-center gap-2 rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
                         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Suggest master product
                       </button>
+                      <div className="flex gap-2">
+                        <input
+                          value={searchTerms[candidate.id] || ""}
+                          onChange={e => setSearchTerms(current => ({ ...current, [candidate.id]: e.target.value }))}
+                          onKeyDown={e => { if (e.key === "Enter") void manualSearch(candidate); }}
+                          placeholder="Search master products by name / brand"
+                          className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 px-2 text-xs"
+                        />
+                        <button onClick={() => void manualSearch(candidate)} disabled={busy || !(searchTerms[candidate.id] || "").trim()} className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                          <Search className="h-3.5 w-3.5" /> Search
+                        </button>
+                      </div>
                       {candidateMatches.length > 0 && (
                         <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-2">
                           {candidateMatches.slice(0, 6).map(match => (
