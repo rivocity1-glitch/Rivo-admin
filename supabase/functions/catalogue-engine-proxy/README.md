@@ -12,8 +12,16 @@ This Supabase Edge Function is the trusted bridge between Rivo apps and the stan
 | `customer_search` | Authenticated customer | `POST /api/v1/search` |
 | `admin_diagnostics` | Authenticated admin | `GET /api/v1/diagnostics` |
 | `admin_cache_clear` | Authenticated admin | `POST /api/v1/cache/clear` |
+| `admin_candidate_list` | Authenticated admin | `GET /api/v1/images/candidates` |
+| `admin_candidate_file` | Authenticated admin | `GET /api/v1/images/candidates/{id}/file` |
+| `admin_suggest_match` | Authenticated admin | `POST /api/v1/images/candidates/{id}/suggest-match` |
+| `admin_review` | Authenticated admin | `POST /api/v1/images/candidates/{id}/review` |
+| `admin_export` | Authenticated admin | `GET /api/v1/images/export` |
+| `admin_collect_url(s)` | Authenticated admin | `POST /api/v1/images/collect-url(s)` |
+| `admin_upload_image(s)` | Authenticated admin | `POST /api/v1/images/candidates(/batch)` |
+| `admin_archive_inspect/import` | Authenticated admin | `POST /api/v1/images/archives/inspect` or `/import` |
 
-The function verifies the caller's Supabase access token and checks the caller against the corresponding `vendors`, `customers`, or `admin_users` table before forwarding the request. It does not accept arbitrary upstream URLs or arbitrary Engine paths.
+The function verifies the caller's Supabase access token and checks the caller against the corresponding `vendors`, `customers`, or `admin_users` table before forwarding the request. It does not accept arbitrary upstream URLs or arbitrary Engine paths. Candidate IDs are validated before dynamic paths are built. Image files and ZIP exports are streamed through the proxy without converting them to text.
 
 ## Required Supabase secrets
 
@@ -46,7 +54,7 @@ Replace the example origins with the actual Rivo web app origins before deployme
 
 ## Client invocation
 
-Vendor Portal:
+Vendor Portal JSON action:
 
 ```ts
 const { data, error } = await supabase.functions.invoke("catalogue-engine-proxy", {
@@ -61,5 +69,7 @@ const { data, error } = await supabase.functions.invoke("catalogue-engine-proxy"
   }
 });
 ```
+
+For multipart actions, append `proxy_action` (for example `vendor_csv_import` or `admin_review`) to the FormData object; the proxy removes that field before forwarding it. For Admin review, include the Engine's expected `action`, `candidate_id`, `product_id`, `rights_status`, and `rights_note` form fields. For Admin image upload, use `proxy_action=admin_upload_image` and append `file`, `source`, and `rights_status`.
 
 Do not add Engine keys to `VITE_*` or `EXPO_PUBLIC_*` variables. The Supabase client session is used to authenticate the caller; the Edge Function adds the Engine key server-side.
