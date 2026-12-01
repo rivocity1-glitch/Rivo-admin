@@ -42,6 +42,16 @@ const RIGHTS = [
   { value: "internal_asset", label: "Rivo-owned / internal asset" },
 ];
 
+function parseImageUrls(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string" && /^https?:\\/\\//i.test(item.trim())).map(item => item.trim());
+  if (typeof value !== "string" || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === "string" && /^https?:\\/\\//i.test(item.trim())).map(item => item.trim());
+  } catch { /* A plain URL is the legacy single-image format. */ }
+  return /^https?:\\/\\//i.test(value.trim()) ? [value.trim()] : [];
+}
+
 async function invokeJson(action: string, payload: Record<string, unknown> = {}) {
   const { data, error } = await supabase.functions.invoke("catalogue-engine-proxy", {
     body: { action, payload },
@@ -315,6 +325,75 @@ export default function CatalogueEngineQueue() {
     }
   };
 
+  const cleanupLegacySharedImages = async () => {
+    const confirmed = window.confirm(
+      "Remove exact master-catalogue image URL copies from vendor product rows? Vendor-specific image URLs are preserved. Customer product pages will continue using the linked master image."
+    );
+    if (!confirmed) return;
+
+    setBusyId("cleanup");
+    setError("");
+    setNotice("Scanning master and vendor image URLs…");
+    try {
+      const masterUrls = new Set<string>();
+      for (const table of ["universal_products", "universal_product_images"] as const) {
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await supabase
+            .from(table)
+            .select("id,image_url")
+            .not("image_url", "is", null)
+            .order("id")
+            .range(from, from + 999);
+          if (error) throw error;
+          (data || []).forEach((row: any) => parseImageUrls(row.image_url).forEach(url => masterUrls.add(url)));
+          if (!data || data.length < 1000) break;
+        }
+      }
+      if (!masterUrls.size) {
+        setNotice("No master image URLs were found. No vendor rows were changed.");
+        return;
+      }
+
+      let scanned = 0;
+      let changed = 0;
+      let failed = 0;
+      for (let from = 0; ; from += 500) {
+        const { data, error } = await supabase
+          .from("products")
+          .select("id,image_url")
+          .not("image_url", "is", null)
+          .order("id")
+          .range(from, from + 499);
+        if (error) throw error;
+        const rows = data || [];
+        scanned += rows.length;
+
+        for (const row of rows) {
+          const images = parseImageUrls(row.image_url);
+          if (!images.length) continue;
+          const vendorImages = images.filter(url => !masterUrls.has(url));
+          if (vendorImages.length === images.length) continue;
+          const nextValue = vendorImages.length
+            ? (vendorImages.length === 1 ? vendorImages[0] : JSON.stringify(vendorImages))
+            : null;
+          const { error: updateError } = await supabase
+            .from("products")
+            .update({ image_url: nextValue })
+            .eq("id", row.id);
+          if (updateError) failed++;
+          else changed++;
+        }
+
+        if (rows.length < 500) break;
+      }
+      setNotice(`Cleanup complete. Scanned ${scanned} vendor rows; removed shared image URLs from ${changed}; failed updates: ${failed}. Vendor-specific image URLs were retained.`);
+    } catch (e: any) {
+      setError(e?.message || "Could not clean legacy shared image URL copies.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const exportBundle = async () => {
     setBusyId("export");
     setError("");
@@ -364,6 +443,9 @@ export default function CatalogueEngineQueue() {
           </select>
           <button onClick={() => void load()} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </button>
+          <button onClick={() => void cleanupLegacySharedImages()} disabled={busyId === "cleanup"} className="inline-flex h-10 items-center gap-2 rounded-lg border border-amber-300 px-3 text-sm font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50">
+            {busyId === "cleanup" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Clean legacy vendor images
           </button>
           <button onClick={() => void exportBundle()} disabled={busyId === "export"} className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
             {busyId === "export" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Export ZIP
