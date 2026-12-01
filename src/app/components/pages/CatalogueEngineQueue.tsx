@@ -5,7 +5,6 @@ import {
   Image as ImageIcon,
   Loader2,
   RefreshCw,
-  Search,
   ShieldCheck,
   Sparkles,
   Upload,
@@ -86,7 +85,7 @@ async function invokeBlob(action: string, payload: Record<string, unknown> = {})
 }
 
 function CandidatePreview({ candidateId }: { candidateId: string }) {
-  const imageRef = useRef<HTMLImageElement>(null);
+  const imageRef = useRef<HTMLDivElement>(null);
   const [src, setSrc] = useState("");
   const [failed, setFailed] = useState(false);
 
