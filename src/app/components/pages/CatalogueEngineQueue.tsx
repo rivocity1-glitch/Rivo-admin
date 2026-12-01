@@ -107,7 +107,7 @@ function CandidatePreview({ candidateId }: { candidateId: string }) {
     const element = imageRef.current;
     if (!element) return;
 
-    const load = useCallback(async () => {
+    const load = async () => {
       try {
         const blob = await invokeBlob("admin_candidate_file", { candidate_id: candidateId });
         if (!active) return;
@@ -162,7 +162,7 @@ export default function CatalogueEngineQueue() {
   const [notice, setNotice] = useState("");
   const [diagnostics, setDiagnostics] = useState<Record<string, any> | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
