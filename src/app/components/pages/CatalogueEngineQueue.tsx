@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   CheckCircle2,
   Download,
   Image as ImageIcon,
@@ -159,6 +160,7 @@ export default function CatalogueEngineQueue() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [diagnostics, setDiagnostics] = useState<Record<string, any> | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -183,6 +185,22 @@ export default function CatalogueEngineQueue() {
   }, [status]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const checkConnection = async () => {
+    setBusyId("diagnostics");
+    setError("");
+    try {
+      const data = await invokeJson("admin_diagnostics");
+      setDiagnostics(data?.checks || {});
+      setNotice(data?.status === "ready"
+        ? "Engine and required Supabase tables / Storage bucket are ready."
+        : "Diagnostics found a missing schema or Storage configuration. Review the checks below.");
+    } catch (e: any) {
+      setError(e?.message || "Could not run Supabase diagnostics.");
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const suggest = async (candidate: Candidate) => {
     setBusyId(candidate.id);
@@ -482,6 +500,9 @@ export default function CatalogueEngineQueue() {
             <option value="rejected">Rejected</option>
             <option value="">All candidates</option>
           </select>
+          <button onClick={() => void checkConnection()} disabled={busyId === "diagnostics"} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+            {busyId === "diagnostics" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Activity className="h-4 w-4" />} Check Supabase
+          </button>
           <button onClick={() => void load()} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
           </button>
@@ -496,6 +517,21 @@ export default function CatalogueEngineQueue() {
 
       {notice && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+      {diagnostics && (
+        <div className="grid gap-2 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Object.entries(diagnostics).map(([name, result]) => (
+            <div key={name} className="rounded-lg border border-slate-100 p-3">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800">
+                <span className="break-all">{name.replaceAll("_", " ")}</span>
+                <span className={result?.ok ? "text-emerald-700" : "text-red-700"}>{result?.ok ? "Ready" : "Check"}</span>
+              </div>
+              {result?.public !== undefined && <p className="mt-1 text-[11px] text-slate-500">Public bucket: {String(result.public)}</p>}
+              {result?.security_note && <p className="mt-1 text-[11px] text-amber-700">{result.security_note}</p>}
+              {result?.error && <p className="mt-1 break-words text-[11px] text-red-600">{result.error}</p>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 rounded-xl border bg-white p-12 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" /> Loading image queue…</div>
