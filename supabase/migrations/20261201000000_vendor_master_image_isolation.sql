@@ -108,6 +108,66 @@ USING (
 REVOKE SELECT ON public.universal_product_images FROM anon;
 GRANT SELECT ON public.universal_product_images TO authenticated;
 
+-- Restrict direct master-catalogue reads to customer and Admin accounts.
+-- Vendor matching is performed by the server-side Catalogue Engine, so the
+-- Vendor Portal does not need direct SELECT access to master rows or image URLs.
+ALTER TABLE public.universal_products ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Customers and admins can read master products"
+  ON public.universal_products;
+CREATE POLICY "Customers and admins can read master products"
+ON public.universal_products
+FOR SELECT
+TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.customers c
+    WHERE c.auth_user_id = auth.uid()
+  )
+  OR EXISTS (
+    SELECT 1 FROM public.admin_users au
+    WHERE au.auth_user_id = auth.uid()
+  )
+);
+
+DROP POLICY IF EXISTS "Only customers and admins can read master products"
+  ON public.universal_products;
+CREATE POLICY "Only customers and admins can read master products"
+ON public.universal_products
+AS RESTRICTIVE
+FOR SELECT
+TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.customers c
+    WHERE c.auth_user_id = auth.uid()
+  )
+  OR EXISTS (
+    SELECT 1 FROM public.admin_users au
+    WHERE au.auth_user_id = auth.uid()
+  )
+);
+
+-- Apply the same restrictive condition even if an older permissive policy
+-- remains from a previous catalogue migration.
+DROP POLICY IF EXISTS "Only customers and admins can read shared product images"
+  ON public.universal_product_images;
+CREATE POLICY "Only customers and admins can read shared product images"
+ON public.universal_product_images
+AS RESTRICTIVE
+FOR SELECT
+TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.customers c
+    WHERE c.auth_user_id = auth.uid()
+  )
+  OR EXISTS (
+    SELECT 1 FROM public.admin_users au
+    WHERE au.auth_user_id = auth.uid()
+  )
+);
+
 -- The later Admin migration already removes the old vendor-image sync trigger.
 -- Repeat defensively so this migration is safe when applied after older
 -- Vendor Portal migration histories.
