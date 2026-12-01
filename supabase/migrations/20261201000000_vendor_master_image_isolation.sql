@@ -81,6 +81,20 @@ WHERE listing.image_url IS NOT NULL
     coalesce(shared_urls.urls, ARRAY[]::text[])
   ) IS DISTINCT FROM listing.image_url;
 
+-- Remove legacy vendor-uploaded URLs that an older import RPC may have
+-- placed into the master candidate field. Keep unrelated Admin/wholesaler
+-- candidate URLs intact.
+UPDATE public.universal_products AS master
+SET candidate_image_url = NULL,
+    updated_at = now()
+WHERE nullif(trim(master.candidate_image_url), '') IS NOT NULL
+  AND EXISTS (
+    SELECT 1
+    FROM public.products AS listing
+    WHERE listing.universal_product_id = master.id
+      AND position(master.candidate_image_url IN coalesce(listing.image_url, '')) > 0
+  );
+
 -- Vendors must not be able to query the master image URL table. Customer
 -- sessions and Admin sessions retain read access for storefront rendering
 -- and catalogue management respectively.
