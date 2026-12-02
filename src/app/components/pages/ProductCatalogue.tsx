@@ -170,8 +170,8 @@ export default function ProductCatalogue() {
     setDiscovering(true);setError("");setNotice("");
     let staged=0,duplicates=0,failed=0,processed=0;
     try{
-      for(let offset=0;offset<selected.length;offset+=100){
-        const batch=selected.slice(offset,offset+100);
+      for(let offset=0;offset<selected.length;offset+=10){
+        const batch=selected.slice(offset,offset+10);
         const {data,error}=await supabase.functions.invoke("catalogue-engine-proxy",{
           body:{action:"admin_discover_product_images_batch",payload:{product_ids:batch,limit_per_product:3}}
         });
