@@ -132,9 +132,13 @@ export default function CatalogueMediaManager(){
    const wanted=[...new Set(aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
    const conflicts=wanted.filter(alias=>(allAliases||[]).some((row:any)=>row.universal_product_id!==selected.id&&String(row.alias||"").trim().toLowerCase()===alias.toLowerCase()));
    if(conflicts.length)throw new Error(`These aliases already belong to another master product: ${conflicts.join(", ")}. Remove or rename them before saving.`);
-   const {error:deleteAliasError}=await supabase.from("universal_product_aliases").delete().eq("universal_product_id",selected.id);
-   if(deleteAliasError)throw deleteAliasError;
-   if(wanted.length){const {error:insertAliasError}=await supabase.from("universal_product_aliases").insert(wanted.map(alias=>({universal_product_id:selected.id,alias})));if(insertAliasError)throw insertAliasError;}
+   const existingForProduct=new Set((allAliases||[]).filter((row:any)=>row.universal_product_id===selected.id).map((row:any)=>String(row.alias||"").trim().toLowerCase()));
+   const aliasAdditions=wanted.filter(alias=>!existingForProduct.has(alias.toLowerCase()));
+   if(aliasAdditions.length){
+    const clean=(value:string)=>value.trim().toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    const {error:insertAliasError}=await supabase.from("universal_product_aliases").insert(aliasAdditions.map(alias=>({universal_product_id:selected.id,alias,alias_name:alias,normalized_alias:clean(alias),brand_normalized:clean(selected.brand||""),pack_normalized:clean(selected.weight||""),unit_normalized:"",variant_normalized:"",source:"admin"})));
+    if(insertAliasError)throw insertAliasError;
+   }
    const next={...selected,image_url:primary,candidate_image_url:null};setSelected(next);setProducts(prev=>prev.map(p=>p.id===selected.id?next:p));setMedia(combined.map(image_url=>({image_url,is_primary:image_url===primary})));setFiles([]);previews.forEach(URL.revokeObjectURL);setPreviews([]);setUrl("");setMessage("Product media and aliases saved to the shared catalogue.");
   }catch(e:any){setError(e.message||"Could not save product media.");}finally{setBusy(false);}
  };
