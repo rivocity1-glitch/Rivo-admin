@@ -558,19 +558,22 @@ export default function CatalogueEngineQueue() {
             const candidateMatches = matches[candidate.id] || [];
             const selected = selectedProducts[candidate.id];
             const busy = busyId === candidate.id;
+            const discoveryTitle = String(candidate.metadata?.discovery_title || candidate.original_filename);
+            const discoveryProduct = String(candidate.metadata?.product_name || "");
+            const sourcePageUrl = String(candidate.metadata?.source_page_url || "");
             return (
               <article key={candidate.id} className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-[190px_1fr]">
                 <CandidatePreview candidateId={candidate.id} />
                 <div className="min-w-0 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="break-words text-sm font-bold text-slate-900">{candidate.original_filename}</h3>
+                      <h3 className="break-words text-sm font-bold text-slate-900">{discoveryTitle}</h3>{discoveryProduct && <p className="mt-1 text-xs font-medium text-emerald-700">For: {discoveryProduct}</p>}
                       <p className="mt-1 break-all text-[11px] text-slate-500">ID: {candidate.id}</p>
                     </div>
                     <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${candidate.status === "published" ? "bg-emerald-100 text-emerald-800" : candidate.status === "approved_for_export" ? "bg-blue-100 text-blue-800" : candidate.status === "rejected" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>{candidate.status.replaceAll("_", " ")}</span>
                   </div>
                   <div className="space-y-1 text-xs text-slate-500">
-                    <p>Source: <span className="break-all text-slate-700">{candidate.source || candidate.source_url || "Not recorded"}</span></p>
+                    <p>Source: <span className="break-all text-slate-700">{candidate.source || "Not recorded"}</span></p>{sourcePageUrl && <p><a href={sourcePageUrl} target="_blank" rel="noreferrer" className="break-all text-emerald-700 underline">Open original product/source page</a></p>}{candidate.source_url && <p><a href={candidate.source_url} target="_blank" rel="noreferrer" className="break-all text-slate-500 underline">Open original image URL</a></p>}
                     <p>Rights: <span className="text-slate-700">{candidate.rights_status}</span></p>
                     <p>SHA: <span className="break-all font-mono text-[10px]">{candidate.sha256}</span></p>
                   </div>
