@@ -273,6 +273,9 @@ export function Settlements() {
 
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [ledgerEntityFilter, setLedgerEntityFilter] = useState("all");
+  const [ledgerEntryFilter, setLedgerEntryFilter] = useState("all");
+  const [ledgerTransactionFilter, setLedgerTransactionFilter] = useState("all");
 
   const [selectedSettlement, setSelectedSettlement] = useState<
     VendorSettlement | RiderSettlement | null
@@ -619,16 +622,30 @@ export function Settlements() {
     const search = globalSearch.trim().toLowerCase();
 
     return ledger.filter((item) => {
-      if (!search) return true;
-
-      return (
+      const matchesSearch = !search ||
         item.transaction_type?.toLowerCase().includes(search) ||
         item.remarks?.toLowerCase().includes(search) ||
         item.reference_id?.toLowerCase().includes(search) ||
-        item.entity_type?.toLowerCase().includes(search)
-      );
+        item.entity_type?.toLowerCase().includes(search);
+
+      const matchesEntity = ledgerEntityFilter === "all" ||
+        String(item.entity_type || "").toLowerCase() === ledgerEntityFilter;
+      const matchesEntry = ledgerEntryFilter === "all" ||
+        String(item.entry_type || "").toLowerCase() === ledgerEntryFilter;
+      const matchesTransaction = ledgerTransactionFilter === "all" ||
+        String(item.transaction_type || "").toLowerCase() === ledgerTransactionFilter;
+
+      const createdTime = new Date(item.created_at).getTime();
+      const startTime = startDate ? new Date(`${startDate}T00:00:00`).getTime() : null;
+      const endTime = endDate ? new Date(`${endDate}T23:59:59.999`).getTime() : null;
+      const matchesDate = Number.isFinite(createdTime) &&
+        (startTime === null || createdTime >= startTime) &&
+        (endTime === null || createdTime <= endTime);
+
+      return matchesSearch && matchesEntity && matchesEntry &&
+        matchesTransaction && matchesDate;
     });
-  }, [ledger, globalSearch]);
+  }, [ledger, globalSearch, ledgerEntityFilter, ledgerEntryFilter, ledgerTransactionFilter, startDate, endDate]);
 
   const vendorRows = useMemo(() => {
     return vendorSettlements.filter((settlement) => {
@@ -1183,6 +1200,9 @@ export function Settlements() {
     setStartDate("");
     setEndDate("");
     setGlobalSearch("");
+    setLedgerEntityFilter("all");
+    setLedgerEntryFilter("all");
+    setLedgerTransactionFilter("all");
   };
 
   const renderStatus = (status?: string | null) => {
@@ -1551,9 +1571,10 @@ export function Settlements() {
           />
         </div>
 
-        {(startDate ||
-          endDate ||
-          globalSearch) && (
+        {(startDate || endDate || globalSearch ||
+          ledgerEntityFilter !== "all" ||
+          ledgerEntryFilter !== "all" ||
+          ledgerTransactionFilter !== "all") && (
           <button
             type="button"
             onClick={clearFilters}
@@ -1863,6 +1884,30 @@ export function Settlements() {
             </div>
           </div>
 
+          <div className="px-5 py-4 border-b border-gray-100 grid grid-cols-1 md:grid-cols-3 gap-3">
+            <label className="text-[10px] font-bold text-slate-500">WHO
+              <select value={ledgerEntityFilter} onChange={(e) => setLedgerEntityFilter(e.target.value)} className="mt-1 block w-full h-9 rounded-lg border border-gray-200 bg-white px-2 text-xs">
+                <option value="all">All entities</option>
+                <option value="customer">Customer</option>
+                <option value="vendor">Vendor</option>
+                <option value="rider">Rider</option>
+                <option value="platform">Platform</option>
+              </select>
+            </label>
+            <label className="text-[10px] font-bold text-slate-500">CREDIT / DEBIT
+              <select value={ledgerEntryFilter} onChange={(e) => setLedgerEntryFilter(e.target.value)} className="mt-1 block w-full h-9 rounded-lg border border-gray-200 bg-white px-2 text-xs">
+                <option value="all">Credits and debits</option>
+                <option value="credit">Credited</option>
+                <option value="debit">Debited</option>
+              </select>
+            </label>
+            <label className="text-[10px] font-bold text-slate-500">TRANSACTION
+              <select value={ledgerTransactionFilter} onChange={(e) => setLedgerTransactionFilter(e.target.value)} className="mt-1 block w-full h-9 rounded-lg border border-gray-200 bg-white px-2 text-xs">
+                <option value="all">All transaction types</option>
+                {[...new Set(ledger.map((item) => item.transaction_type).filter(Boolean))].sort().map((type) => <option key={type} value={type}>{type.replace(/_/g, " ")}</option>)}
+              </select>
+            </label>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
