@@ -4,7 +4,7 @@ import { supabase } from "../../../lib/supabase";
 
 type ProductRow = {
   key: string; id?: string; name: string; brand: string; category_id: string;
-  barcode: string; manufacturer: string; weight: string; unit: string; description: string;
+  barcode: string; manufacturer: string; weight: string; unit: string; description: string; product_variant: string; pack_size: string;
   selected: boolean; status: "New" | "Duplicate" | "Needs Review";
   imageUrl: string; imageQuery: string; imageResults: ImageResult[]; imageMessage: string;
   searching: boolean; savingImage: boolean; aliases: string[];
@@ -43,6 +43,8 @@ function recordsFromCsv(text: string) {
     manufacturer:["manufacturer","manufacturer_name","mfg"],
     weight:["weight","pack_size","size","variant","packing","pack","quantity_per_pack"],
     unit:["unit","unit_of_measure","uom"],
+    product_variant:["product_variant","variant_name","flavour","flavor","type"],
+    pack_size:["pack_size","net_quantity","packaging_size"],
     description:["description","long_description","details"]
   };
   const indexes:Record<string,number>={};
@@ -50,7 +52,7 @@ function recordsFromCsv(text: string) {
   if(indexes.name===undefined)throw new Error("Could not find a product-name column. Include Product Name, Item Name or Name.");
   return rows.slice(1).map((values,i)=>{
     const get=(field:string)=>indexes[field]===undefined?"":(values[indexes[field]]||"").trim();
-    return {line:i+2,name:get("name"),brand:get("brand"),category:get("category"),barcode:get("barcode"),manufacturer:get("manufacturer"),weight:get("weight"),unit:get("unit"),description:get("description")};
+    return {line:i+2,name:get("name"),brand:get("brand"),category:get("category"),barcode:get("barcode"),manufacturer:get("manufacturer"),weight:get("weight")||get("pack_size"),pack_size:get("pack_size")||get("weight"),unit:get("unit"),product_variant:get("product_variant"),description:get("description")};
   }).filter(row=>row.name);
 }
 
@@ -78,7 +80,7 @@ export default function SmartCatalogueImport() {
       const records=recordsFromCsv(await file.text());
       const [categoryRows,masterResult]=await Promise.all([
         loadCategories(),
-        supabase.from("universal_products").select("id,name,brand,barcode,weight")
+        supabase.from("universal_products").select("id,name,brand,barcode,weight,pack_size,unit,product_variant")
       ]);
       if(masterResult.error)throw masterResult.error;
       const normalizeCategory=(v:string)=>normalize(v);
@@ -88,8 +90,9 @@ export default function SmartCatalogueImport() {
       });
       const seen=new Set<string>();const existing=masterResult.data||[];
       const marked=mapped.map(row=>{
-        const key=row.barcode?`bc:${row.barcode}`:`nm:${normalize(row.name)}|${normalize(row.brand)}|${normalize(row.weight)}`;
-        const exists=existing.some(p=>row.barcode&&p.barcode===row.barcode || !row.barcode&&normalize(p.name||"")===normalize(row.name)&&normalize(p.brand||"")===normalize(row.brand)&&normalize(p.weight||"")===normalize(row.weight));
+        const pack=normalize(row.pack_size||row.weight), unit=normalize(row.unit), variant=normalize(row.product_variant);
+        const key=row.barcode?`bc:${row.barcode}`:`nm:${normalize(row.name)}|${normalize(row.brand)}|${pack}|${unit}|${variant}`;
+        const exists=existing.some(p=>row.barcode&&p.barcode===row.barcode || !row.barcode&&normalize(p.name||"")===normalize(row.name)&&normalize(p.brand||"")===normalize(row.brand)&&normalize(p.pack_size||p.weight||"")===pack&&normalize(p.unit||"")===unit&&normalize(p.product_variant||"")===variant);
         const duplicate=exists||seen.has(key);seen.add(key);
         return {...row,status:duplicate?"Duplicate" as const:"New" as const,selected:!duplicate};
       });
@@ -104,14 +107,14 @@ export default function SmartCatalogueImport() {
     if(!selected.length){setError("Select at least one new product.");return;}
     setBusy(true);setError("");setNotice("");
     try{
-      const payload=selected.map(r=>({name:r.name.trim(),brand:r.brand.trim()||null,category_id:r.category_id||null,barcode:r.barcode.trim()||null,manufacturer:r.manufacturer.trim()||null,weight:r.weight.trim()||null,unit:r.unit.trim()||null,description:r.description.trim()||null,status:"active"}));
+      const payload=selected.map(r=>({name:r.name.trim(),brand:r.brand.trim()||null,category_id:r.category_id||null,barcode:r.barcode.trim()||null,manufacturer:r.manufacturer.trim()||null,weight:r.weight.trim()||r.pack_size.trim()||null,pack_size:r.pack_size.trim()||r.weight.trim()||null,product_variant:r.product_variant.trim()||null,unit:r.unit.trim()||null,description:r.description.trim()||null,status:"active"}));
       const inserted: any[]=[];
       for(let i=0;i<payload.length;i+=100){
         const {data,error}=await supabase.from("universal_products").insert(payload.slice(i,i+100)).select("id,source_catalogue_id,name,brand,category_id,barcode,manufacturer,weight,unit,description,image_url");
         if(error)throw error;inserted.push(...(data||[]));
       }
       const insertedRows=inserted.map((p:any)=>{
-        const source=selected.find(r=>normalize(r.name)===normalize(p.name||"")&&normalize(r.brand)===normalize(p.brand||"")&&normalize(r.weight)===normalize(p.weight||""));
+        const source=selected.find(r=>normalize(r.name)===normalize(p.name||"")&&normalize(r.brand)===normalize(p.brand||"")&&normalize(r.pack_size||r.weight)===normalize(p.pack_size||p.weight||"")&&normalize(r.product_variant)===normalize(p.product_variant||""));
         return { ...source!,id:p.id,name:p.name||source!.name,brand:p.brand||"",category_id:p.category_id||"",imageUrl:p.image_url||"",imageQuery:p.name||source!.name, imageResults:[],imageMessage:"",searching:false,savingImage:false,aliases:["","","",""] };
       });
       setRows(insertedRows);setStage("images");setNotice(`Created ${insertedRows.length} master products. Image discovery is optional. Add alternate vendor names to improve matching; products can be listed before a default image is available.`);
@@ -151,9 +154,15 @@ export default function SmartCatalogueImport() {
     const row=rows.find(x=>x.key===key);if(!row?.id)return;
     const desired=[...new Set(row.aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
     updateRow(key,{savingImage:true,imageMessage:"Saving aliases…"});
-    const {error:delError}=await supabase.from("universal_product_aliases").delete().eq("universal_product_id",row.id);
-    if(delError){updateRow(key,{savingImage:false,imageMessage:delError.message});return;}
-    if(desired.length){const {error}=await supabase.from("universal_product_aliases").insert(desired.map(alias=>({universal_product_id:row.id,alias})));if(error){updateRow(key,{savingImage:false,imageMessage:error.message});return;}}
+    const {data:existingAliases,error:readError}=await supabase.from("universal_product_aliases").select("alias").eq("universal_product_id",row.id);
+    if(readError){updateRow(key,{savingImage:false,imageMessage:readError.message});return;}
+    const existingNames=new Set((existingAliases||[]).map((x:any)=>String(x.alias||"").trim().toLowerCase()));
+    const additions=desired.filter(alias=>!existingNames.has(alias.toLowerCase()));
+    if(additions.length){
+      const clean=(v:string)=>normalize(v);
+      const {error}=await supabase.from("universal_product_aliases").insert(additions.map(alias=>({universal_product_id:row.id,alias,alias_name:alias,normalized_alias:clean(alias),brand_normalized:clean(row.brand),pack_normalized:clean(row.pack_size||row.weight),unit_normalized:clean(row.unit),variant_normalized:clean(row.product_variant),source:"admin"})));
+      if(error){updateRow(key,{savingImage:false,imageMessage:error.message});return;}
+    }
     updateRow(key,{savingImage:false,imageMessage:`${desired.length} aliases saved.`});
   };
   const selectedCount=rows.filter(r=>r.selected&&r.status==="New").length;
