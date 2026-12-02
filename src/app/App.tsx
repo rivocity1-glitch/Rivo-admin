@@ -65,6 +65,7 @@ export default function App() {
     if (!session) return;
 
     let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
 
     async function initNotifications() {
       try {
@@ -72,26 +73,26 @@ export default function App() {
           data: { user },
         } = await supabase.auth.getUser();
 
-        if (!user) return;
+        if (!user || cancelled) return;
 
         const initialUnread =
           await NotificationService.getUnreadCount(user.id);
 
-        const initialCount = Array.isArray(initialUnread?.data)
-          ? initialUnread.data.length
-          : 0;
+        if (cancelled) return;
+        const initialCount = initialUnread.count ?? initialUnread.data?.length ?? 0;
 
         setUnreadNotificationCount(initialCount);
 
-        unsubscribe = NotificationService.subscribe(
+        if (cancelled) return;
+        const stop = NotificationService.subscribe(
           user.id,
           async (notification: any) => {
+            if (cancelled) return;
             const updatedUnread =
               await NotificationService.getUnreadCount(user.id);
 
-            const updatedCount = Array.isArray(updatedUnread?.data)
-              ? updatedUnread.data.length
-              : 0;
+            if (cancelled) return;
+            const updatedCount = updatedUnread.count ?? updatedUnread.data?.length ?? 0;
 
             setUnreadNotificationCount(updatedCount);
 
@@ -106,20 +107,18 @@ export default function App() {
             }
           }
         );
+        if (cancelled) stop();
+        else unsubscribe = stop;
       } catch (err) {
-        console.error(
-          "Failed to initialize notification system:",
-          err
-        );
+        if (!cancelled) console.error("Failed to initialize notification system:", err);
       }
     }
 
-    initNotifications();
+    void initNotifications();
 
     return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      cancelled = true;
+      unsubscribe?.();
     };
   }, [session]);
 
