@@ -77,7 +77,7 @@ export default function SmartCatalogueImport() {
     setBusy(true);
     try{
       let records: ReturnType<typeof recordsFromCsv>;
-      if (/\\.(xlsx|xls)$/i.test(file.name)) {
+      if (/\.(xlsx|xls)$/i.test(file.name)) {
         const XLSX = await import("xlsx");
         const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
         let parsed: ReturnType<typeof recordsFromCsv> | null = null;
