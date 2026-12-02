@@ -106,6 +106,23 @@ export default function ProductCatalogue() {
   const toggleSelected = (id:string) => setSelected(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
   const allVisibleSelected=products.length>0&&products.every(p=>selected.includes(p.id));
   const toggleAllVisible=()=>setSelected(current=>allVisibleSelected?current.filter(id=>!products.some(p=>p.id===id)):[...new Set([...current,...products.map(p=>p.id)])]);
+  const selectAllMatching=async()=>{
+    setLoading(true);setError("");
+    try{
+      const ids:string[]=[];let from=0;const batchSize=1000;
+      while(true){
+        let request=supabase.from("universal_products").select("id").order("name").range(from,from+batchSize-1);
+        if(query.trim())request=request.or(`name.ilike.%${query.trim()}%,brand.ilike.%${query.trim()}%,barcode.ilike.%${query.trim()}%`);
+        if(categoryFilter)request=request.eq("category_id",categoryFilter);
+        const {data,error}=await request;if(error)throw error;
+        ids.push(...(data||[]).map((item:any)=>item.id));
+        if(!data||data.length<batchSize)break;
+        from+=batchSize;
+      }
+      setSelected(ids);setNotice(`Selected all ${ids.length} products matching the current search and category filter.`);
+    }catch(e:any){setError(e?.message||"Could not select all matching products.");}
+    finally{setLoading(false);}
+  };
 
   const applyBulkEdit=async()=>{
     if(!selected.length)return;
@@ -146,7 +163,7 @@ export default function ProductCatalogue() {
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       <div className="flex items-center justify-between border-b px-4 py-3 text-xs text-slate-500"><span>{total.toLocaleString()} master products</span><span>Page {page+1} · {pageSize} per page</span></div>
       {loading?<div className="p-10 text-center text-sm text-slate-500">Loading products…</div>:products.length===0?<div className="p-10 text-center text-sm text-slate-500">No products found.</div>:
-      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3"><button onClick={toggleAllVisible} title="Select all products on this page">{allVisibleSelected?<CheckSquare size={17}/>:<Square size={17}/>}</button></th><th className="p-3">Product</th><th className="p-3">Brand</th><th className="p-3">Category</th><th className="p-3">Pack / variant</th><th className="p-3">Barcode</th><th className="p-3">Image</th><th className="p-3">Actions</th></tr></thead><tbody className="divide-y">
+      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3"><button onClick={()=>void selectAllMatching()} title="Select every product matching the current filters"><CheckSquare size={17}/><span className="sr-only">Select all matching products</span></button></th><th className="p-3">Product</th><th className="p-3">Brand</th><th className="p-3">Category</th><th className="p-3">Pack / variant</th><th className="p-3">Barcode</th><th className="p-3">Image</th><th className="p-3">Actions</th></tr></thead><tbody className="divide-y">
       {products.map(p=><tr key={p.id} className="hover:bg-slate-50"><td className="p-3"><input type="checkbox" checked={selected.includes(p.id)} onChange={()=>toggleSelected(p.id)}/></td><td className="p-3 font-medium text-slate-800">{p.name}</td><td className="p-3">{p.brand||"—"}</td><td className="p-3">{categoryName(p.category_id)}</td><td className="p-3">{[p.pack_size||p.weight,p.product_variant,p.unit].filter(Boolean).join(" · ")||"—"}</td><td className="p-3">{p.barcode||"—"}</td><td className="p-3">{p.image_url?<img src={p.image_url} alt="" className="h-10 w-10 rounded border object-contain"/>:<span className="inline-flex items-center gap-1 text-xs text-amber-700"><ImageIcon size={14}/> Missing</span>}</td><td className="p-3"><div className="flex gap-2"><button onClick={()=>startEdit(p)} className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-slate-100"><Pencil size={13}/> Edit</button><button onClick={()=>void deleteProducts([p.id])} className="rounded-md border border-red-200 px-2 py-1.5 text-red-600 hover:bg-red-50" title="Delete product"><Trash2 size={14}/></button></div></td></tr>)}
       </tbody></table></div>}
       <div className="flex justify-between border-t p-3"><button disabled={page===0} onClick={()=>setPage(p=>Math.max(0,p-1))} className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-40">Previous</button><button disabled={(page+1)*pageSize>=total} onClick={()=>setPage(p=>p+1)} className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-40">Next</button></div>
