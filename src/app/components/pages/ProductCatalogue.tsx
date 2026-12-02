@@ -32,6 +32,7 @@ export default function ProductCatalogue() {
   const [bulkOpen,setBulkOpen] = useState(false);
   const [bulk,setBulk] = useState({brand:"",category_id:"",manufacturer:"",unit:"",status:"",image_url:""});
   const [bulkSaving,setBulkSaving] = useState(false);
+  const [discovering,setDiscovering] = useState(false);
   const pageSize = 50;
 
   const load = useCallback(async () => {
@@ -164,6 +165,27 @@ export default function ProductCatalogue() {
     finally{setLoading(false);}
   };
 
+  const discoverSelectedImages=async()=>{
+    if(!selected.length||discovering)return;
+    setDiscovering(true);setError("");setNotice("");
+    let staged=0,duplicates=0,failed=0,processed=0;
+    try{
+      for(let offset=0;offset<selected.length;offset+=100){
+        const batch=selected.slice(offset,offset+100);
+        const {data,error}=await supabase.functions.invoke("catalogue-engine-proxy",{
+          body:{action:"admin_discover_product_images_batch",payload:{product_ids:batch,limit_per_product:3}}
+        });
+        if(error)throw new Error(error.message||"Bulk image discovery request failed.");
+        if(data?.success===false)throw new Error(String(data.error||"Bulk image discovery failed."));
+        staged+=Number(data?.staged||0);duplicates+=Number(data?.duplicates||0);
+        failed+=Number(data?.failed||0);processed+=Number(data?.processed||batch.length);
+        setNotice("Image discovery running: "+processed+" / "+selected.length+" products processed; "+staged+" candidates staged.");
+      }
+      setNotice("Image discovery finished for "+processed+" products: "+staged+" candidates staged, "+duplicates+" duplicates, "+failed+" products/images failed or unavailable. Review candidates in Catalogue Engine Queue; nothing was auto-published.");
+    }catch(e:any){setError(e?.message||"Bulk image discovery failed.");}
+    finally{setDiscovering(false);}
+  };
+
   const applyBulkEdit=async()=>{
     if(!selected.length)return;
     const payload:Record<string,string|null>={};
@@ -198,7 +220,7 @@ export default function ProductCatalogue() {
     </div>
     {error&&<div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {notice&&<div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
-    {selected.length>0&&<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3"><span className="text-sm font-semibold text-emerald-900">{selected.length} product(s) selected</span><div className="flex flex-wrap gap-2"><button onClick={()=>setBulkOpen(true)} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><Pencil size={13} className="mr-1 inline"/> Bulk edit</button><button onClick={()=>void deleteProducts(selected)} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700"><Trash2 size={13} className="mr-1 inline"/> Delete selected</button><button onClick={()=>setSelected([])} className="rounded-lg border bg-white px-3 py-2 text-xs">Clear selection</button></div></div>}
+    {selected.length>0&&<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3"><span className="text-sm font-semibold text-emerald-900">{selected.length} product(s) selected</span><div className="flex flex-wrap gap-2"><button disabled={discovering} onClick={()=>void discoverSelectedImages()} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 disabled:opacity-50"><ImageIcon size={13} className="mr-1 inline"/>{discovering?"Discovering…":"Find missing images"}</button><button onClick={()=>setBulkOpen(true)} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800"><Pencil size={13} className="mr-1 inline"/> Bulk edit</button><button onClick={()=>void deleteProducts(selected)} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700"><Trash2 size={13} className="mr-1 inline"/> Delete selected</button><button onClick={()=>setSelected([])} className="rounded-lg border bg-white px-3 py-2 text-xs">Clear selection</button></div></div>}
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       <div className="flex items-center justify-between border-b px-4 py-3 text-xs text-slate-500"><span>{total.toLocaleString()} master products</span><span>Page {page+1} · {pageSize} per page</span></div>
       {loading?<div className="p-10 text-center text-sm text-slate-500">Loading products…</div>:products.length===0?<div className="p-10 text-center text-sm text-slate-500">No products found.</div>:
