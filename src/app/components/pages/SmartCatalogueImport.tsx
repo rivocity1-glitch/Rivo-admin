@@ -168,7 +168,25 @@ export default function SmartCatalogueImport() {
       updateRow(key,{savingImage:false,imageMessage:"Supabase did not confirm that the image URL was stored. Refresh the product and check database permissions."});
       return;
     }
-    updateRow(key,{imageUrl:data.image_url||"",imageResults:[],savingImage:false,imageMessage:image?"Verified: shared master image URL saved in universal_products.image_url. Vendor-specific image overrides remain unchanged.":"Image URL removed."});
+    // Populate only vendor listings that do not already have their own image.
+    // The shared master URL remains canonical; vendor-owned images are never overwritten.
+    if (image) {
+      const { error: listingImageError } = await supabase
+        .from("products")
+        .update({ image_url: image })
+        .eq("universal_product_id", row.id)
+        .is("image_url", null);
+      if (listingImageError) {
+        updateRow(key, {
+          imageUrl: data.image_url || "",
+          imageResults: [],
+          savingImage: false,
+          imageMessage: "Master image saved. Customer store pages can use the shared fallback; filling empty vendor listing image fields failed: " + listingImageError.message
+        });
+        return;
+      }
+    }
+    updateRow(key,{imageUrl:data.image_url||"",imageResults:[],savingImage:false,imageMessage:image?"Verified: shared image URL saved in universal_products.image_url and copied only into linked vendor listings with no image. Existing vendor-specific images were preserved.":"Image URL removed from the shared master product."});
   };
   const selectedCount=rows.filter(r=>r.selected&&r.status==="New").length;
   const input=<input ref={inputRef} type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e=>void handleFile(e.target.files?.[0])}/>;
