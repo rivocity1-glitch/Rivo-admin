@@ -19,6 +19,7 @@ export default function ProductCatalogue() {
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
   const [editing,setEditing] = useState<MasterProduct|null>(null);
+  const [modalOpen,setModalOpen] = useState(false);
   const [form,setForm] = useState<Form>(emptyForm);
   const [saving,setSaving] = useState(false);
   const [page,setPage] = useState(0);
@@ -42,10 +43,12 @@ export default function ProductCatalogue() {
 
   const startEdit = (product:MasterProduct) => {
     setEditing(product);
+    setModalOpen(true);
     setForm({...emptyForm,...product});
     setError(""); setNotice("");
   };
-  const startNew = () => { setEditing(null); setForm({...emptyForm}); setError(""); setNotice(""); };
+  const startNew = () => { setEditing(null); setModalOpen(true); setForm({...emptyForm}); setError(""); setNotice(""); };
+  const closeModal = () => { if(saving)return; setModalOpen(false); setEditing(null); setForm({...emptyForm}); setError(""); };
   const setField = (key:keyof Form,value:string) => setForm(current=>({...current,[key]:value}));
   const save = async () => {
     if(!form.name.trim()){setError("Product name is required.");return;}
@@ -70,7 +73,7 @@ export default function ProductCatalogue() {
         if(error)throw error;
         setNotice("Master product created.");
       }
-      setEditing(null); await load();
+      setModalOpen(false); setEditing(null); setForm({...emptyForm}); await load();
     } catch(e:any){setError(e?.message||"Could not save product.");}
     finally{setSaving(false);}
   };
@@ -93,14 +96,14 @@ export default function ProductCatalogue() {
       </tbody></table></div>}
       <div className="flex justify-between border-t p-3"><button disabled={page===0} onClick={()=>setPage(p=>Math.max(0,p-1))} className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-40">Previous</button><button disabled={(page+1)*pageSize>=total} onClick={()=>setPage(p=>p+1)} className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-40">Next</button></div>
     </div>
-    {(editing!==null || form!==emptyForm && form.name!=="")&&<div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 p-4"><div className="mx-auto my-8 max-w-3xl rounded-2xl bg-white shadow-xl">
-      <div className="flex items-center justify-between border-b p-5"><div><h2 className="text-lg font-bold">{editing?"Edit master product":"Add master product"}</h2><p className="text-xs text-slate-500">Changes apply to the shared catalogue, not vendor-owned image overrides.</p></div><button onClick={()=>setEditing(null)} className="rounded-lg p-2 hover:bg-slate-100"><X size={18}/></button></div>
+    {modalOpen&&<div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 p-4" onMouseDown={e=>{if(e.target===e.currentTarget)closeModal();}}><div className="mx-auto my-8 max-w-3xl rounded-2xl bg-white shadow-xl">
+      <div className="flex items-center justify-between border-b p-5"><div><h2 className="text-lg font-bold">{editing?"Edit master product":"Add master product"}</h2><p className="text-xs text-slate-500">Changes apply to the shared catalogue, not vendor-owned image overrides.</p></div><button onClick={closeModal} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Close product editor"><X size={18}/></button></div>
       <div className="grid gap-4 p-5 sm:grid-cols-2">
         {([["name","Product name"],["brand","Brand"],["pack_size","Pack size"],["product_variant","Variant"],["unit","Unit"],["weight","Weight"],["barcode","Barcode"],["manufacturer","Manufacturer"]] as [keyof Form,string][]).map(([key,label])=><label key={key} className="space-y-1 text-xs font-semibold text-slate-600">{label}<input value={String(form[key]||"")} onChange={e=>setField(key,e.target.value)} className={inputClass}/></label>)}
         <label className="space-y-1 text-xs font-semibold text-slate-600 sm:col-span-2">Description<textarea value={form.description||""} onChange={e=>setField("description",e.target.value)} className={inputClass} rows={2}/></label>
         <div className="space-y-2 sm:col-span-2"><label className="block text-xs font-semibold text-slate-700">Shared product image URL</label><div className="flex flex-wrap gap-2"><a href={imageSearch} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"><Search size={14}/> Search Google Images <ExternalLink size={12}/></a></div><input value={form.image_url||""} onChange={e=>setField("image_url",e.target.value)} placeholder="Paste direct image address here (https://…)" className={inputClass}/>{form.image_url&&<img src={form.image_url} alt="Product preview" className="h-28 w-28 rounded-lg border bg-white object-contain"/>}<p className="text-[11px] text-slate-500">Copy the image address from the exact product image. Saving it updates the shared master image only.</p></div>
       </div>
-      <div className="flex justify-end gap-2 border-t p-5"><button onClick={()=>setEditing(null)} className="rounded-lg border px-4 py-2 text-sm">Cancel</button><button disabled={saving} onClick={()=>void save()} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Save size={15}/>{saving?"Saving…":"Save product"}</button></div>
+      <div className="flex justify-end gap-2 border-t p-5"><button onClick={closeModal} className="rounded-lg border px-4 py-2 text-sm">Cancel</button><button disabled={saving} onClick={()=>void save()} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Save size={15}/>{saving?"Saving…":"Save product"}</button></div>
     </div></div>}
   </div>;
 }
