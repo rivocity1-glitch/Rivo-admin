@@ -36,6 +36,7 @@ import { Settings } from "./components/pages/Settings";
 import { supabase } from "../lib/supabase";
 import RequestsCenter from "./components/pages/RequestsCenter";
 import SmartCatalogueImport from "./components/pages/SmartCatalogueImport";
+import ProductCatalogue from "./components/pages/ProductCatalogue";
 import { NotificationService } from "../services/notificationService";
 import { BrowserNotification } from "../services/browserNotification";
 
@@ -392,6 +393,11 @@ export default function App() {
       icon: <BarChart3 className="w-4 h-4" />,
     },
     {
+      id: "master-products",
+      label: "Master Products",
+      icon: <ShoppingBag className="w-4 h-4" />,
+    },
+    {
       id: "product-import",
       label: "Master Product Import",
       icon: <ShoppingBag className="w-4 h-4" />,
@@ -664,6 +670,7 @@ export default function App() {
           )}
 
           {currentTab === "product-import" && <SmartCatalogueImport />}
+          {currentTab === "master-products" && <ProductCatalogue />}
 
 
 
@@ -685,6 +692,7 @@ export default function App() {
             currentTab !== "analytics" &&
             currentTab !== "settings" &&
             currentTab !== "product-import" &&
+            currentTab !== "master-products" &&
             (
               <div className="bg-white border border-[#E2E8F0] rounded-xl p-16 text-center text-xs font-medium text-[#94A3B8]">
                 The{" "}
