@@ -51,6 +51,7 @@ type Action =
   | "admin_collect_url"
   | "admin_collect_urls"
   | "admin_discover_product_images"
+  | "admin_discover_product_images_batch"
   | "admin_upload_image"
   | "admin_upload_images"
   | "admin_archive_inspect"
@@ -97,6 +98,7 @@ function resolveAction(action: Action, payload: Record<string, unknown>): ProxyC
     admin_export: { role: "admin", method: "GET", path: "/api/v1/images/export", bodyMode: "none" },
     admin_collect_urls: { role: "admin", method: "POST", path: "/api/v1/images/collect-urls", bodyMode: "json" },
     admin_discover_product_images: { role: "admin", method: "POST", path: "/api/v1/images/discover", bodyMode: "json" },
+    admin_discover_product_images_batch: { role: "admin", method: "POST", path: "/api/v1/images/discover/batch", bodyMode: "json" },
     admin_upload_image: { role: "admin", method: "POST", path: "/api/v1/images/candidates", bodyMode: "multipart" },
     admin_upload_images: { role: "admin", method: "POST", path: "/api/v1/images/candidates/batch", bodyMode: "multipart" },
     admin_archive_inspect: { role: "admin", method: "POST", path: "/api/v1/images/archives/inspect", bodyMode: "multipart" },
