@@ -50,6 +50,7 @@ type Action =
   | "admin_export"
   | "admin_collect_url"
   | "admin_collect_urls"
+  | "admin_discover_product_images"
   | "admin_upload_image"
   | "admin_upload_images"
   | "admin_archive_inspect"
@@ -95,6 +96,7 @@ function resolveAction(action: Action, payload: Record<string, unknown>): ProxyC
     admin_candidate_list: { role: "admin", method: "GET", path: "/api/v1/images/candidates", bodyMode: "none" },
     admin_export: { role: "admin", method: "GET", path: "/api/v1/images/export", bodyMode: "none" },
     admin_collect_urls: { role: "admin", method: "POST", path: "/api/v1/images/collect-urls", bodyMode: "json" },
+    admin_discover_product_images: { role: "admin", method: "POST", path: "/api/v1/images/discover", bodyMode: "json" },
     admin_upload_image: { role: "admin", method: "POST", path: "/api/v1/images/candidates", bodyMode: "multipart" },
     admin_upload_images: { role: "admin", method: "POST", path: "/api/v1/images/candidates/batch", bodyMode: "multipart" },
     admin_archive_inspect: { role: "admin", method: "POST", path: "/api/v1/images/archives/inspect", bodyMode: "multipart" },
@@ -219,7 +221,7 @@ Deno.serve(async (req) => {
       method: config.method,
       headers,
       body: config.method === "GET" ? undefined : upstreamBody,
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(action === "admin_discover_product_images" ? 120_000 : 25_000),
     });
 
     return new Response(upstream.body, {
