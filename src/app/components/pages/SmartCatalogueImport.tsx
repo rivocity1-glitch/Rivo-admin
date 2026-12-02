@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Upload, Loader2, Search, Save, ArrowLeft, Image as ImageIcon, ExternalLink } from "lucide-react";
 import { supabase } from "../../../lib/supabase";
+import ProductCatalogue from "./ProductCatalogue";
 
 type ProductRow = {
   key: string; id?: string; name: string; brand: string; category_id: string;
@@ -65,6 +66,7 @@ export default function SmartCatalogueImport() {
   const [notice,setNotice]=useState("");
   const [busy,setBusy]=useState(false);
   const [categories,setCategories]=useState<Array<{id:string;name:string}>>([]);
+  const [catalogueView,setCatalogueView]=useState<"import"|"master">("import");
 
   const loadCategories=async()=>{
     const {data,error}=await supabase.from("product_categories").select("id,name").order("name");
@@ -188,9 +190,11 @@ export default function SmartCatalogueImport() {
 
   return <div className="w-full space-y-6">
     <div className="flex items-center justify-between gap-3 flex-wrap">
-      <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Smart Product Import</h1><p className="mt-1 text-sm text-slate-500">Import products from CSV or Excel, then add a shared image using Google Images. Aliases are generated automatically.</p></div>
+      <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">{catalogueView==="import"?"Smart Product Import":"Master Product Catalogue"}</h1><p className="mt-1 text-sm text-slate-500">{catalogueView==="import"?"Import products from CSV or Excel, then add shared images. Aliases are generated automatically.":"Search, edit and maintain existing shared products and their images."}</p></div>
       {stage!=="upload"&&<button onClick={()=>{setRows([]);setStage("upload");setError("");setNotice("");}} className="rounded-lg border px-3 py-2 text-sm flex items-center gap-2"><ArrowLeft size={15}/> New CSV</button>}
     </div>
+    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-sm"><button onClick={()=>setCatalogueView("import")} className={`rounded-md px-4 py-2 font-semibold ${catalogueView==="import"?"bg-emerald-600 text-white":"text-slate-600 hover:bg-slate-50"}`}>Import products</button><button onClick={()=>setCatalogueView("master")} className={`rounded-md px-4 py-2 font-semibold ${catalogueView==="master"?"bg-emerald-600 text-white":"text-slate-600 hover:bg-slate-50"}`}>Master products</button></div>
+    {catalogueView==="master"?<ProductCatalogue/>:<>
     {error&&<div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
     {notice&&<div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
     {busy&&<div className="rounded-xl border bg-white p-5 flex items-center gap-3 text-sm text-slate-600"><Loader2 className="animate-spin text-emerald-600"/> Processing CSV catalogue…</div>}
@@ -220,6 +224,7 @@ export default function SmartCatalogueImport() {
         {row.imageMessage&&<p className="text-xs text-slate-600">{row.imageMessage}</p>}
       </div>)}</div>
       <div className="flex justify-end"><button onClick={()=>{setRows([]);setStage("upload");setNotice("Catalogue import and image review complete. Upload another CSV when ready.");}} className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white">Finish</button></div>
+    </>}
     </>}
   </div>;
 }
