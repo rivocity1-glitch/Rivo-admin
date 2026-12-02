@@ -31,30 +31,29 @@ function parseCsv(text: string): string[][] {
   if(rows.length<2)throw new Error("CSV must include a header and at least one product.");
   return rows;
 }
-function recordsFromCsv(text: string) {
-  const rows=parseCsv(text);
-  const key=(s:string)=>s.toLowerCase().trim().replace(/\([^)]*\)/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
-  const headers=rows[0].map(key);
-  const map:Record<string,string[]> = {
-    name:["name","product","product_name","productname","product_title","item","item_name","description_of_goods","product_description","subcategory"],
-    brand:["brand","brand_name","make"],
-    category:["category","category_name","product_category","vendor_category"],
-    barcode:["barcode","ean","upc","ean_code","barcode_ean"],
-    manufacturer:["manufacturer","manufacturer_name","mfg"],
-    weight:["weight","pack_size","size","variant","packing","pack","quantity_per_pack"],
-    unit:["unit","unit_of_measure","uom"],
-    product_variant:["product_variant","variant_name","flavour","flavor","type"],
-    pack_size:["pack_size","net_quantity","packaging_size"],
-    description:["description","long_description","details"]
-  };
-  const indexes:Record<string,number>={};
-  for(const [field,names] of Object.entries(map)){const idx=headers.findIndex(h=>names.includes(h));if(idx>=0)indexes[field]=idx;}
-  if(indexes.name===undefined)throw new Error("Could not find a product-name column. Include Product Name, Item Name or Name.");
-  return rows.slice(1).map((values,i)=>{
-    const get=(field:string)=>indexes[field]===undefined?"":(values[indexes[field]]||"").trim();
-    return {line:i+2,name:get("name"),brand:get("brand"),category:get("category"),barcode:get("barcode"),manufacturer:get("manufacturer"),weight:get("weight")||get("pack_size"),pack_size:get("pack_size")||get("weight"),unit:get("unit"),product_variant:get("product_variant"),description:get("description")};
-  }).filter(row=>row.name);
+const HEADER_ALIASES: Record<string, string[]> = {
+  name: ["name","product","product_name","productname","product_title","item","item_name","item_description","description_of_goods","product_description","product_desc","goods_description","material_description","name_of_product","product_name_english","item_details","product_details"],
+  brand: ["brand","brand_name","make"], category: ["category","category_name","product_category","vendor_category"],
+  barcode: ["barcode","ean","upc","ean_code","barcode_ean","gtin"],
+  manufacturer: ["manufacturer","manufacturer_name","mfg","made_by"],
+  weight: ["weight","pack_size","size","variant","packing","pack","quantity_per_pack","net_weight","net_quantity"],
+  unit: ["unit","unit_of_measure","uom"], product_variant: ["product_variant","variant_name","flavour","flavor","type"],
+  pack_size: ["pack_size","net_quantity","packaging_size","packaging","size"], description: ["description","long_description","details"]
+};
+const headerKey = (value: unknown) => String(value ?? "").toLowerCase().trim().replace(/\\uFEFF/g,"").replace(/[＊*]/g,"").replace(/\\([^)]*\\)/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+function recordsFromGrid(grid: unknown[][]) {
+  const rows = grid.map(row => (row || []).map(v => String(v ?? "").trim()));
+  let headerIndex = -1; let indexes: Record<string,number> = {};
+  for (let r=0; r<Math.min(rows.length,30); r++) {
+    const headers=rows[r].map(headerKey); const candidate:Record<string,number>={};
+    for (const [field,names] of Object.entries(HEADER_ALIASES)) { const idx=headers.findIndex(h=>names.includes(h)); if(idx>=0)candidate[field]=idx; }
+    if(candidate.name!==undefined){headerIndex=r;indexes=candidate;break;}
+  }
+  if(headerIndex<0){const detected=rows.slice(0,5).map(row=>row.filter(Boolean).join(" | ")).filter(Boolean).join(" / ");throw new Error("Could not identify a product-name column in the first 30 rows. Supported headers include Product Name, Item Name, Product, Item Description and Name. Detected: "+(detected||"no readable headers"));}
+  const get=(values:string[],field:string)=>indexes[field]===undefined?"":(values[indexes[field]]||"").trim();
+  return rows.slice(headerIndex+1).map((values,i)=>({line:headerIndex+i+2,name:get(values,"name"),brand:get(values,"brand"),category:get(values,"category"),barcode:get(values,"barcode"),manufacturer:get(values,"manufacturer"),weight:get(values,"weight")||get(values,"pack_size"),pack_size:get(values,"pack_size")||get(values,"weight"),unit:get(values,"unit"),product_variant:get(values,"product_variant"),description:get(values,"description")})).filter(row=>row.name);
 }
+function recordsFromCsv(text: string) { return recordsFromGrid(parseCsv(text)); }
 
 export default function SmartCatalogueImport() {
   const inputRef=useRef<HTMLInputElement>(null);
@@ -77,7 +76,22 @@ export default function SmartCatalogueImport() {
     if(!/\.(csv|xlsx|xls)$/i.test(file.name)){setError("Please select a CSV or Excel file.");return;}
     setBusy(true);
     try{
-      let sourceText = ""; if (/\.(xlsx|xls)$/i.test(file.name)) { const XLSX = await import("xlsx"); const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" }); const sheet = workbook.Sheets[workbook.SheetNames[0]]; if (!sheet) throw new Error("The Excel file does not contain a worksheet."); sourceText = XLSX.utils.sheet_to_csv(sheet); } else { sourceText = await file.text(); } const records=recordsFromCsv(sourceText);
+      let records: ReturnType<typeof recordsFromCsv>;
+      if (/\\.(xlsx|xls)$/i.test(file.name)) {
+        const XLSX = await import("xlsx");
+        const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+        let parsed: ReturnType<typeof recordsFromCsv> | null = null;
+        let lastError: unknown = null;
+        for (const sheetName of workbook.SheetNames) {
+          const sheet = workbook.Sheets[sheetName];
+          if (!sheet) continue;
+          const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false }) as unknown[][];
+          try { const candidate = recordsFromGrid(grid); if (candidate.length) { parsed = candidate; break; } }
+          catch (err) { lastError = err; }
+        }
+        if (!parsed) throw (lastError instanceof Error ? lastError : new Error("No worksheet contains a recognizable product-name column."));
+        records = parsed;
+      } else { records = recordsFromCsv(await file.text()); }
       const [categoryRows,masterResult]=await Promise.all([
         loadCategories(),
         supabase.from("universal_products").select("id,name,brand,barcode,weight,pack_size,unit,product_variant")
@@ -110,7 +124,7 @@ export default function SmartCatalogueImport() {
       const payload=selected.map(r=>({name:r.name.trim(),brand:r.brand.trim()||null,category_id:r.category_id||null,barcode:r.barcode.trim()||null,manufacturer:r.manufacturer.trim()||null,weight:r.weight.trim()||r.pack_size.trim()||null,pack_size:r.pack_size.trim()||r.weight.trim()||null,product_variant:r.product_variant.trim()||null,unit:r.unit.trim()||null,description:r.description.trim()||null,status:"active"}));
       const inserted: any[]=[];
       for(let i=0;i<payload.length;i+=100){
-        const {data,error}=await supabase.from("universal_products").insert(payload.slice(i,i+100)).select("id,source_catalogue_id,name,brand,category_id,barcode,manufacturer,weight,unit,description,image_url");
+        const {data,error}=await supabase.from("universal_products").insert(payload.slice(i,i+100)).select("id,source_catalogue_id,name,brand,category_id,barcode,manufacturer,weight,pack_size,product_variant,unit,description,image_url");
         if(error)throw error;inserted.push(...(data||[]));
       }
       const insertedRows=inserted.map((p:any)=>{
