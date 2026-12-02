@@ -66,7 +66,7 @@ export const NotificationService = {
     callback: (payload: any) => void
   ) {
     const channel = supabase
-      .channel(`notifications-${recipientId}`)
+      .channel(`notifications-${recipientId}-${Date.now()}-${Math.random().toString(36).slice(2)}`)
       .on(
         "postgres_changes",
         {

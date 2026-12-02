@@ -10,7 +10,6 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquare,
-  PackageSearch,
   RotateCcw,
   Settings as SettingsIcon,
   ShoppingBag,
@@ -34,10 +33,9 @@ import { Subscriptions } from "./components/pages/Subscriptions";
 import { Notifications } from "./components/pages/Notifications";
 import { Analytics } from "./components/pages/Analytics";
 import { Settings } from "./components/pages/Settings";
-import { CatalogueManagement } from "./components/pages/CatalogueManagement";
-import { CatalogueReconciliation } from "./components/pages/CatalogueReconciliation";
 import { supabase } from "../lib/supabase";
 import RequestsCenter from "./components/pages/RequestsCenter";
+import SmartCatalogueImport from "./components/pages/SmartCatalogueImport";
 import { NotificationService } from "../services/notificationService";
 import { BrowserNotification } from "../services/browserNotification";
 
@@ -80,7 +78,6 @@ export default function App() {
 
         if (cancelled) return;
         const initialCount = initialUnread.count ?? initialUnread.data?.length ?? 0;
-
         setUnreadNotificationCount(initialCount);
 
         if (cancelled) return;
@@ -93,7 +90,6 @@ export default function App() {
 
             if (cancelled) return;
             const updatedCount = updatedUnread.count ?? updatedUnread.data?.length ?? 0;
-
             setUnreadNotificationCount(updatedCount);
 
             if (notification?.title && notification?.message) {
@@ -110,7 +106,9 @@ export default function App() {
         if (cancelled) stop();
         else unsubscribe = stop;
       } catch (err) {
-        if (!cancelled) console.error("Failed to initialize notification system:", err);
+        if (!cancelled) {
+          console.error("Failed to initialize notification system:", err);
+        }
       }
     }
 
@@ -197,7 +195,6 @@ export default function App() {
         .from("refunds")
         .select("*", { count: "exact", head: true })
         .eq("status", "pending");
-
       if (errRef) throw errRef;
 
       setSidebarCounts({
@@ -394,14 +391,9 @@ export default function App() {
       icon: <BarChart3 className="w-4 h-4" />,
     },
     {
-      id: "catalogue-management",
-      label: "Product Catalogue",
-      icon: <PackageSearch className="w-4 h-4" />,
-    },
-    {
-      id: "catalogue-reconciliation",
-      label: "Catalogue Reconciliation",
-      icon: <PackageSearch className="w-4 h-4" />,
+      id: "product-import",
+      label: "Master Product Import",
+      icon: <ShoppingBag className="w-4 h-4" />,
     },
     {
       id: "settings",
@@ -596,8 +588,7 @@ export default function App() {
               {new Date().toLocaleDateString(
                 "en-US",
                 {
-                  weekday: "short",
-                  day: "numeric",
+                  weekday: "short",                  day: "numeric",
                   month: "short",
                   year: "numeric",
                 }
@@ -671,9 +662,10 @@ export default function App() {
             <Settings />
           )}
 
-          {currentTab === "catalogue-management" && <CatalogueManagement />}
+          {currentTab === "product-import" && <SmartCatalogueImport />}
 
-          {currentTab === "catalogue-reconciliation" && <CatalogueReconciliation />}
+
+
 
           {currentTab !== "dashboard" &&
             currentTab !== "vendors" &&
@@ -691,8 +683,8 @@ export default function App() {
             currentTab !== "notifications" &&
             currentTab !== "analytics" &&
             currentTab !== "settings" &&
-            currentTab !== "catalogue-management" &&
-            currentTab !== "catalogue-reconciliation" && (
+            currentTab !== "product-import" &&
+            (
               <div className="bg-white border border-[#E2E8F0] rounded-xl p-16 text-center text-xs font-medium text-[#94A3B8]">
                 The{" "}
                 <span className="capitalize text-[#475569] font-semibold">
