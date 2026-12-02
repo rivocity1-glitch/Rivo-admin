@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Upload, Loader2, Search, Save, ArrowLeft, Image as ImageIcon, ExternalLink } from "lucide-react";
 import { supabase } from "../../../lib/supabase";
-import ProductCatalogue from "./ProductCatalogue";
+import { ProductCatalogue } from "./ProductCatalogue";
 
 type ProductRow = {
   key: string; id?: string; name: string; brand: string; category_id: string;
