@@ -214,10 +214,19 @@ export default function SmartCatalogueImport() {
     const row=rows.find(x=>x.key===key);if(!row?.id)return;
     const image=(url??row.imageUrl).trim();if(image&&!/^https?:\/\//i.test(image)){updateRow(key,{imageMessage:"Enter a valid image URL."});return;}
     updateRow(key,{savingImage:true,imageMessage:"Saving image…"});
-    const {error}=await supabase.from("universal_products").update({image_url:image||null,candidate_image_url:null,verification_status:image?"approved":"pending",data_review_status:image?"approved":"pending"}).eq("id",row.id);
-    if(error){updateRow(key,{savingImage:false,imageMessage:error.message});return;}
-
-    updateRow(key,{imageUrl:image,imageResults:[],savingImage:false,imageMessage:image?"Shared master image saved. Vendor-specific image overrides remain unchanged; other listings can fall back to this master image.":"Image removed."});
+    const {data,error}=await supabase.from("universal_products").update({
+      image_url:image||null,
+      candidate_image_url:null,
+      image_source:image?"admin_manual":null,
+      verification_status:image?"approved":"pending",
+      data_review_status:image?"approved":"pending"
+    }).eq("id",row.id).select("id,image_url").maybeSingle();
+    if(error){updateRow(key,{savingImage:false,imageMessage:"Database save failed: "+error.message});return;}
+    if(!data?.id || (data.image_url||null)!==(image||null)){
+      updateRow(key,{savingImage:false,imageMessage:"Supabase did not confirm that the image URL was stored. Refresh the product and check database permissions."});
+      return;
+    }
+    updateRow(key,{imageUrl:data.image_url||"",imageResults:[],savingImage:false,imageMessage:image?"Verified: shared master image URL saved in universal_products.image_url. Vendor-specific image overrides remain unchanged.":"Image URL removed."});
   };
   const selectedCount=rows.filter(r=>r.selected&&r.status==="New").length;
   const input=<input ref={inputRef} type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e=>void handleFile(e.target.files?.[0])}/>;
