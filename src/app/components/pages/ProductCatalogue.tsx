@@ -95,33 +95,34 @@ export default function ProductCatalogue() {
   };
 
   const deleteProducts = async (ids:string[]) => {
-    if(!ids.length)return;
-    const label=ids.length===1?"this master product":\`\${ids.length} selected master products\`;
-    if(!window.confirm(\`Delete \${label}? Vendor listings will be preserved but disconnected from the shared master catalogue. Their prices, stock, images and order records will remain unchanged. This action cannot be undone.\`))return;
-    setError("");setNotice("");
+    if (!ids.length) return;
+    const label = ids.length === 1 ? "this master product" : ids.length + " selected master products";
+    const confirmed = window.confirm("Delete " + label + "? Vendor listings will be preserved but disconnected from the shared master catalogue. Their prices, stock, images and order records will remain unchanged. This action cannot be undone.");
+    if (!confirmed) return;
+    setError("");
+    setNotice("");
     try {
-      // Detach vendor listings first. universal_product_id is nullable, so
-      // preserve the vendor-owned product instead of deleting it or its history.
-      const {data:detached,error:detachError}=await supabase
+      // Detach linked vendor listings first; universal_product_id is nullable.
+      const { data: detached, error: detachError } = await supabase
         .from("products")
-        .update({universal_product_id:null})
-        .in("universal_product_id",ids)
+        .update({ universal_product_id: null })
+        .in("universal_product_id", ids)
         .select("id");
-      if(detachError)throw new Error(\`Could not detach linked vendor listings: \${detachError.message}\`);
+      if (detachError) throw new Error("Could not detach linked vendor listings: " + detachError.message);
 
-      const {error:deleteError}=await supabase
+      const { error: deleteError } = await supabase
         .from("universal_products")
         .delete()
-        .in("id",ids);
-      if(deleteError) {
-        const count=detached?.length??0;
-        throw new Error(\`Master product deletion was blocked: \${deleteError.message}\${count? \` Vendor listings were safely detached first (\${count}); their data was preserved.\`:""}\`);
+        .in("id", ids);
+      if (deleteError) {
+        const count = detached ? detached.length : 0;
+        throw new Error("Master product deletion was blocked: " + deleteError.message + (count ? " Vendor listings were safely detached first (" + count + "); their data was preserved." : ""));
       }
       setSelected([]);
-      setNotice(\`Deleted \${ids.length} master product(s). Preserved and detached \${detached?.length??0} vendor listing(s).\`);
+      setNotice("Deleted " + ids.length + " master product(s). Preserved and detached " + (detached ? detached.length : 0) + " vendor listing(s).");
       await load();
-    } catch(e:any) {
-      setError(e?.message||"Could not delete product(s).");
+    } catch (e: any) {
+      setError(e?.message || "Could not delete product(s).");
       await load();
     }
   };
