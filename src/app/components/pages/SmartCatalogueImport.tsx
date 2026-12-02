@@ -148,67 +148,9 @@ export default function SmartCatalogueImport() {
           if (aliasInsertError && aliasInsertError.code !== "23505") throw aliasInsertError;
         }
       }
-      setRows(insertedRows);setStage("images");setNotice(`Created ${insertedRows.length} master products. Automatically searching image libraries; review each suggested image before approving it.`);window.setTimeout(()=>{const queue=[...insertedRows];const worker=async()=>{while(queue.length){const next=queue.shift();if(next)await searchImages(next.key,next);}};void Promise.all([worker(),worker(),worker()]);},0);
+      setRows(insertedRows);setStage("images");setNotice(`Created ${insertedRows.length} master products. Add image URLs manually using Google Images.`);
     }catch(e:any){setError(e?.message||"Product import failed.");}
     finally{setBusy(false);}
-  };
-  const searchImages=async(key:string,rowOverride?:ProductRow)=>{
-    const row=rowOverride||rows.find(x=>x.key===key);if(!row)return;
-    const query=(row.imageQuery||row.name).trim();if(!query){updateRow(key,{imageMessage:"Enter a product search term."});return;}
-    updateRow(key,{searching:true,imageResults:[],imageMessage:"Searching image sources…"});
-    const commons=async():Promise<ImageResult[]>=>{
-      try{
-        const q=new URLSearchParams({action:"query",generator:"search",gsrsearch:query+" product packaging",gsrnamespace:"6",gsrlimit:"18",prop:"imageinfo",iiprop:"url|extmetadata",iiurlwidth:"500",format:"json",origin:"*"});
-        const res=await fetch("https://commons.wikimedia.org/w/api.php?"+q,{signal:AbortSignal.timeout(10000)});if(!res.ok)return[];
-        const data=await res.json();return Object.values(data.query?.pages||{}).map((p:any)=>{const info=p.imageinfo?.[0],meta=info?.extmetadata||{},plain=(v:any)=>String(v?.value||"").replace(/<[^>]*>/g,"").trim();return{name:String(p.title||"").replace(/^File:/,"").replace(/_/g," "),image:String(info?.thumburl||info?.url||""),source:"Wikimedia Commons",sourceUrl:String(info?.descriptionurl||""),license:[plain(meta.LicenseShortName),plain(meta.Artist)].filter(Boolean).join(" · ")};}).filter(x=>/^https?:\/\//i.test(x.image));
-      }catch{return[];}
-    };
-    const openverse=async():Promise<ImageResult[]>=>{
-      try{
-        const q=new URLSearchParams({q:query,page_size:"20",mature:"false",fields:"title,creator,license,license_version,foreign_landing_url,thumbnail,url"});
-        const res=await fetch("https://api.openverse.org/v1/images/?"+q,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(10000)});if(!res.ok)return[];
-        const data=await res.json();return(Array.isArray(data.results)?data.results:[]).map((p:any)=>({name:String(p.title||query),image:String(p.thumbnail||p.url||""),source:"Openverse",sourceUrl:String(p.foreign_landing_url||p.url||""),license:[String(p.license||"").toUpperCase(),String(p.license_version||"")].filter(Boolean).join(" ")})).filter((x:any)=>/^https?:\/\//i.test(x.image));
-      }catch{return[];}
-    };
-    const [a,b]=await Promise.all([commons(),openverse()]);const seen=new Set<string>();const tokens=(value:string)=>normalize(value).split(" ").filter(Boolean);const identity=tokens([row.name,row.brand,row.pack_size||row.weight,row.product_variant,row.unit].filter(Boolean).join(" "));const scored=[...a,...b].filter(x=>{const k=x.image.split("?")[0];if(seen.has(k))return false;seen.add(k);return true;}).map(x=>{const title=tokens(x.name);const hits=identity.filter(t=>title.includes(t));const pack=tokens(row.pack_size||row.weight);const packHit=pack.length>0&&pack.every(t=>title.includes(t));const brand=tokens(row.brand);const brandHit=brand.length>0&&brand.every(t=>title.includes(t));const score=Math.min(100,Math.round((hits.length/Math.max(identity.length,1))*65+(brandHit?20:0)+(packHit?15:0)));return {...x,score};}).sort((x:any,y:any)=>y.score-x.score);const results=scored.slice(0,24) as ImageResult[];
-    const best:any = results[0];
-    // Auto-attach only high-confidence matches. Lower-confidence candidates stay in review.
-    const identityTokens = tokens([row.name,row.brand,row.pack_size||row.weight,row.product_variant].filter(Boolean).join(" "));
-    const nameTokens = tokens(row.name);
-    const nameCoverage = nameTokens.length ? nameTokens.filter(t => tokens(best?.name || "").includes(t)).length / nameTokens.length : 0;
-    const hasBrand = tokens(row.brand).length > 0;
-    const brandMatched = !hasBrand || tokens(row.brand).every(t => tokens(best?.name || "").includes(t));
-    const packTokens = tokens(row.pack_size || row.weight);
-    const packMatched = packTokens.length === 0 || packTokens.every(t => tokens(best?.name || "").includes(t));
-    const highConfidence = !!best && best.score >= 90 && nameCoverage >= 0.8 && brandMatched && packMatched;
-    if (best && row.id) {
-      if (highConfidence) {
-        const { error: imageSaveError } = await supabase.from("universal_products").update({
-          image_url: best.image,
-          candidate_image_url: null,
-          image_source: best.source,
-          image_license: best.license || null,
-          source_url: best.sourceUrl || null,
-          verification_status: "approved",
-          data_review_status: "approved"
-        }).eq("id", row.id);
-        if (!imageSaveError) {
-          updateRow(key,{searching:false,imageUrl:best.image,imageResults:results,imageMessage:`Image automatically attached (${best.score}/100 confidence). Check the preview and replace it if the pack is incorrect.`});
-          return;
-        }
-      }
-      if (results.length) {
-        await supabase.from("universal_products").update({
-          candidate_image_url: best.image,
-          image_source: best.source,
-          image_license: best.license || null,
-          source_url: best.sourceUrl || null,
-          verification_status: "pending",
-          data_review_status: "pending"
-        }).eq("id", row.id);
-      }
-    }
-    updateRow(key,{searching:false,imageResults:results,imageMessage:results.length?`Found ${results.length} candidates. ${highConfidence?"Image saved automatically; verify the preview.":"No safe automatic match; choose the correct image to approve."}`:"No results. Try another search or paste a direct image URL."});
   };
   const saveImage=async(key:string,url?:string)=>{
     const row=rows.find(x=>x.key===key);if(!row?.id)return;
@@ -254,12 +196,13 @@ export default function SmartCatalogueImport() {
       <div className="overflow-x-auto rounded-xl border bg-white shadow-sm"><table className="w-full min-w-[1050px] border-collapse"><thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500"><tr><th className="p-3 w-10"><input type="checkbox" checked={rows.filter(r=>r.status==="New").every(r=>r.selected)} onChange={e=>setRows(a=>a.map(r=>({...r,selected:r.status==="New"?e.target.checked:false})))}/></th>{["Product name","Brand","Category","Pack size","Barcode","Manufacturer","Google Images","Status"].map(x=><th key={x} className="p-3">{x}</th>)}</tr></thead><tbody>{rows.map(row=><tr key={row.key} className="border-t text-sm"><td className="p-3"><input type="checkbox" checked={row.selected} disabled={row.status!=="New"} onChange={e=>updateRow(row.key,{selected:e.target.checked})}/></td><td className="p-2"><input value={row.name} onChange={e=>updateRow(row.key,{name:e.target.value})} className="w-56 rounded-lg border bg-slate-50 px-2 py-2"/></td><td className="p-2"><input value={row.brand} onChange={e=>updateRow(row.key,{brand:e.target.value})} className="w-36 rounded-lg border bg-slate-50 px-2 py-2"/></td><td className="p-2"><select value={row.category_id} onChange={e=>updateRow(row.key,{category_id:e.target.value})} className="w-40 rounded-lg border bg-slate-50 px-2 py-2"><option value="">Uncategorised</option>{categories.map(cat=><option key={cat.id} value={cat.id}>{cat.name}</option>)}</select></td><td className="p-2"><input value={row.weight} onChange={e=>updateRow(row.key,{weight:e.target.value})} className="w-28 rounded-lg border bg-slate-50 px-2 py-2"/></td><td className="p-2"><input value={row.barcode} onChange={e=>updateRow(row.key,{barcode:e.target.value})} className="w-36 rounded-lg border bg-slate-50 px-2 py-2"/></td><td className="p-2"><input value={row.manufacturer} onChange={e=>updateRow(row.key,{manufacturer:e.target.value})} className="w-36 rounded-lg border bg-slate-50 px-2 py-2"/></td><td className="p-3"><a href={"https://www.google.com/search?tbm=isch&q="+encodeURIComponent(row.name.trim()+" "+row.brand.trim()+" product packaging")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs font-semibold text-emerald-700"><Search size={13}/> Search</a></td><td className="p-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${row.status==="New"?"bg-blue-50 text-blue-700":"bg-slate-100 text-slate-600"}`}>{row.status}</span></td></tr>)}</tbody></table></div>
     </>}
     {stage==="images"&&<>
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3"><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Imported products</div><div className="mt-1 text-2xl font-bold">{rows.length}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Images saved</div><div className="mt-1 text-2xl font-bold text-emerald-700">{rows.filter(r=>!!r.imageUrl).length}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Images remaining</div><div className="mt-1 text-2xl font-bold">{rows.filter(r=>!r.imageUrl).length}</div></div></div>
-      <p className="text-sm text-slate-600">After CSV import, RivoCity automatically searches Wikimedia Commons and Openverse and ranks candidates using product name, brand and pack details. Select the exact matching image or paste another direct image URL. Candidates are never auto-approved: confirm the pack before saving. Google Images remains available for products with no suitable candidate.</p>
+            <div className="sticky top-0 z-20 -mx-1 flex justify-end border-b border-slate-200 bg-white/95 px-1 py-3 backdrop-blur"><button onClick={()=>{setRows([]);setStage("upload");setNotice("Catalogue import and image review complete. Upload another CSV when ready.");}} className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm">Finish</button></div>
+<div className="grid grid-cols-2 lg:grid-cols-3 gap-3"><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Imported products</div><div className="mt-1 text-2xl font-bold">{rows.length}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Images saved</div><div className="mt-1 text-2xl font-bold text-emerald-700">{rows.filter(r=>!!r.imageUrl).length}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Images remaining</div><div className="mt-1 text-2xl font-bold">{rows.filter(r=>!r.imageUrl).length}</div></div></div>
+      <p className="text-sm text-slate-600">Add product images manually: search Google Images, copy the direct image address from the exact product image, paste it below, and save. No automatic image discovery runs during import.</p>
       <div className="space-y-4">{rows.map(row=><div key={row.key} className="rounded-xl border bg-white p-4 space-y-3"><div className="flex flex-wrap items-center gap-3"><div className="h-20 w-20 shrink-0 rounded-lg border bg-slate-50 flex items-center justify-center overflow-hidden">{row.imageUrl?<img src={row.imageUrl} alt={row.name} className="h-full w-full object-contain"/>:<ImageIcon className="text-slate-300"/>}</div><div className="min-w-0 flex-1"><div className="font-semibold text-slate-900">{row.name}</div><div className="text-xs text-slate-500">{row.brand||"No brand"} · {row.weight||"Pack size not set"} · {row.barcode||"No barcode"}</div><div className="text-xs text-slate-400">{row.id}</div></div><span className="text-xs text-slate-500">{row.imageUrl?"Image selected":"Image not selected"}</span></div>
         <div className="space-y-2 rounded-lg bg-slate-50 p-3">
           <label className="block text-xs font-semibold text-slate-700">1. Search for this product on Google Images</label>
-          <div className="grid gap-2 md:grid-cols-[1fr_auto]"><input value={row.imageQuery} onChange={e=>updateRow(row.key,{imageQuery:e.target.value})} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchImages(row.key);}}} placeholder="Product name (already filled in)" className="rounded-lg border bg-white px-3 py-2 text-sm"/><a href={"https://www.google.com/search?tbm=isch&q="+encodeURIComponent((row.imageQuery||row.name).trim()+" "+(row.brand||"")+" product packaging")} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white"><Search size={15}/> Search Google Images <ExternalLink size={13}/></a></div>
+          <div className="grid gap-2 md:grid-cols-[1fr_auto]"><input value={row.imageQuery} onChange={e=>updateRow(row.key,{imageQuery:e.target.value})} placeholder="Product name (already filled in)" className="rounded-lg border bg-white px-3 py-2 text-sm"/><a href={"https://www.google.com/search?tbm=isch&q="+encodeURIComponent((row.imageQuery||row.name).trim()+" "+(row.brand||"")+" product packaging")} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white"><Search size={15}/> Search Google Images <ExternalLink size={13}/></a></div>
           {row.searching&&<p className="text-xs text-emerald-700">Searching image sources…</p>}
           {row.imageResults.length>0&&<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{row.imageResults.slice(0,8).map((result,index)=><button type="button" key={result.image+index} onClick={()=>updateRow(row.key,{imageUrl:result.image,imageMessage:"Candidate selected. Save it only after confirming the exact product and pack size."})} className={`overflow-hidden rounded-lg border bg-white text-left hover:border-emerald-500 ${row.imageUrl===result.image?"border-emerald-500 ring-2 ring-emerald-100":""}`}><div className="h-24 bg-slate-100"><img src={result.image} alt={result.name} className="h-full w-full object-contain" loading="lazy"/></div><div className="p-2"><div className="line-clamp-2 text-[10px] font-semibold text-slate-700">{result.name}</div><div className="mt-1 text-[10px] text-slate-500">{result.source} · {(result as any).score ?? 0}/100</div></div></button>)}</div>}
           <label className="block pt-2 text-xs font-semibold text-slate-700">2. Paste or confirm the image address here</label>
@@ -268,7 +211,6 @@ export default function SmartCatalogueImport() {
         </div>
         {row.imageMessage&&<p className="text-xs text-slate-600">{row.imageMessage}</p>}
       </div>)}</div>
-      <div className="flex justify-end"><button onClick={()=>{setRows([]);setStage("upload");setNotice("Catalogue import and image review complete. Upload another CSV when ready.");}} className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white">Finish</button></div>
     </>}
     </>}
   </div>;
