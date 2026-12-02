@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Search, Plus, Pencil, ExternalLink, Save, RefreshCw, X, Image as ImageIcon, Trash2, CheckSquare, Square, Filter } from "lucide-react";
+import { Search, Plus, Pencil, Save, RefreshCw, X, Image as ImageIcon, Trash2, CheckSquare, Square, Filter } from "lucide-react";
 import { supabase } from "../../../lib/supabase";
 
 type Category = { id: string; name: string };
@@ -184,7 +184,6 @@ export default function ProductCatalogue() {
     setBulkOpen(false);setNotice(`Updated ${data?.length??selected.length} selected master product(s).`);setBulk({brand:"",category_id:"",manufacturer:"",unit:"",status:"",image_url:""});await load();
   };
 
-  const imageSearch = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent([form.name,form.brand,form.pack_size,form.product_variant,"product packaging"].filter(Boolean).join(" "))}`;
   const categoryName=(id:string|null)=>categories.find(c=>c.id===id)?.name||"—";
 
   return <div className="space-y-5">
