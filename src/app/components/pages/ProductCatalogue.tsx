@@ -80,10 +80,11 @@ export default function ProductCatalogue() {
         data_review_status:form.image_url?.trim()?"approved":"pending"
       };
       if(targetId){
-        const {data,error}=await supabase.from("universal_products").update(payload).eq("id",targetId).select("id").single();
+        const {data,error}=await supabase.from("universal_products").update(payload).eq("id",targetId).select("id,image_url").single();
         if(error)throw error;
         if(!data?.id)throw new Error("Update did not return the edited product. Check admin permissions and product ID.");
-        setNotice("Master product updated. Vendor-specific image overrides were left unchanged.");
+        if((data.image_url||null)!==(payload.image_url||null))throw new Error("Product details saved, but Supabase did not confirm the image URL. Refresh and check database permissions.");
+        setNotice("Master product updated. Image URL verified in the database; vendor-specific image overrides were left unchanged.");
       } else {
         const {error}=await supabase.from("universal_products").insert(payload).select("id").single();
         if(error)throw error;
