@@ -168,7 +168,20 @@ export default function SmartCatalogueImport() {
       updateRow(key,{savingImage:false,imageMessage:"Supabase did not confirm that the image URL was stored. Refresh the product and check database permissions."});
       return;
     }
-    updateRow(key,{imageUrl:data.image_url||"",imageResults:[],savingImage:false,imageMessage:image?"Verified: shared master image URL saved in universal_products.image_url. Vendor-specific image overrides remain unchanged.":"Image URL removed."});
+    // Propagate the shared master image only to linked vendor listings that do not already have an image.
+    // Never replace vendor-specific image URLs.
+    if (image) {
+      const { error: listingUpdateError } = await supabase
+        .from("products")
+        .update({ image_url: image })
+        .eq("universal_product_id", row.id)
+        .is("image_url", null);
+      if (listingUpdateError) {
+        updateRow(key,{imageUrl:data.image_url||"",imageResults:[],savingImage:false,imageMessage:"Master image saved, but linked vendor listings could not be updated: "+listingUpdateError.message});
+        return;
+      }
+    }
+    updateRow(key,{imageUrl:data.image_url||"",imageResults:[],savingImage:false,imageMessage:image?"Verified: shared master image saved and added to linked listings without vendor-specific images.":"Image URL removed."});
   };
   const selectedCount=rows.filter(r=>r.selected&&r.status==="New").length;
   const input=<input ref={inputRef} type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e=>void handleFile(e.target.files?.[0])}/>;
