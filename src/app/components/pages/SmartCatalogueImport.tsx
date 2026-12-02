@@ -148,12 +148,12 @@ export default function SmartCatalogueImport() {
           if (aliasInsertError && aliasInsertError.code !== "23505") throw aliasInsertError;
         }
       }
-      setRows(insertedRows);setStage("images");setNotice(`Created ${insertedRows.length} master products. Automatically searching image libraries; review each suggested image before approving it.`);window.setTimeout(()=>{const queue=[...insertedRows];const worker=async()=>{while(queue.length){const next=queue.shift();if(next)await searchImages(next.key);}};void Promise.all([worker(),worker(),worker()]);},0);
+      setRows(insertedRows);setStage("images");setNotice(`Created ${insertedRows.length} master products. Automatically searching image libraries; review each suggested image before approving it.`);window.setTimeout(()=>{const queue=[...insertedRows];const worker=async()=>{while(queue.length){const next=queue.shift();if(next)await searchImages(next.key,next);}};void Promise.all([worker(),worker(),worker()]);},0);
     }catch(e:any){setError(e?.message||"Product import failed.");}
     finally{setBusy(false);}
   };
-  const searchImages=async(key:string)=>{
-    const row=rows.find(x=>x.key===key);if(!row)return;
+  const searchImages=async(key:string,rowOverride?:ProductRow)=>{
+    const row=rowOverride||rows.find(x=>x.key===key);if(!row)return;
     const query=(row.imageQuery||row.name).trim();if(!query){updateRow(key,{imageMessage:"Enter a product search term."});return;}
     updateRow(key,{searching:true,imageResults:[],imageMessage:"Searching image sources…"});
     const commons=async():Promise<ImageResult[]>=>{
