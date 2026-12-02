@@ -171,7 +171,44 @@ export default function SmartCatalogueImport() {
       }catch{return[];}
     };
     const [a,b]=await Promise.all([commons(),openverse()]);const seen=new Set<string>();const tokens=(value:string)=>normalize(value).split(" ").filter(Boolean);const identity=tokens([row.name,row.brand,row.pack_size||row.weight,row.product_variant,row.unit].filter(Boolean).join(" "));const scored=[...a,...b].filter(x=>{const k=x.image.split("?")[0];if(seen.has(k))return false;seen.add(k);return true;}).map(x=>{const title=tokens(x.name);const hits=identity.filter(t=>title.includes(t));const pack=tokens(row.pack_size||row.weight);const packHit=pack.length>0&&pack.every(t=>title.includes(t));const brand=tokens(row.brand);const brandHit=brand.length>0&&brand.every(t=>title.includes(t));const score=Math.min(100,Math.round((hits.length/Math.max(identity.length,1))*65+(brandHit?20:0)+(packHit?15:0)));return {...x,score};}).sort((x:any,y:any)=>y.score-x.score);const results=scored.slice(0,24) as ImageResult[];
-    updateRow(key,{searching:false,imageResults:results,imageMessage:results.length?`Found ${results.length} images. Best candidate score: ${(results[0] as any).score ?? 0}/100. Verify the exact pack before saving.`:"No results. Try another search or paste a direct image URL."});
+    const best:any = results[0];
+    // Auto-attach only high-confidence matches. Lower-confidence candidates stay in review.
+    const identityTokens = tokens([row.name,row.brand,row.pack_size||row.weight,row.product_variant].filter(Boolean).join(" "));
+    const nameTokens = tokens(row.name);
+    const nameCoverage = nameTokens.length ? nameTokens.filter(t => tokens(best?.name || "").includes(t)).length / nameTokens.length : 0;
+    const hasBrand = tokens(row.brand).length > 0;
+    const brandMatched = !hasBrand || tokens(row.brand).every(t => tokens(best?.name || "").includes(t));
+    const packTokens = tokens(row.pack_size || row.weight);
+    const packMatched = packTokens.length === 0 || packTokens.every(t => tokens(best?.name || "").includes(t));
+    const highConfidence = !!best && best.score >= 90 && nameCoverage >= 0.8 && brandMatched && packMatched;
+    if (best && row.id) {
+      if (highConfidence) {
+        const { error: imageSaveError } = await supabase.from("universal_products").update({
+          image_url: best.image,
+          candidate_image_url: null,
+          image_source: best.source,
+          image_license: best.license || null,
+          source_url: best.sourceUrl || null,
+          verification_status: "approved",
+          data_review_status: "approved"
+        }).eq("id", row.id);
+        if (!imageSaveError) {
+          updateRow(key,{searching:false,imageUrl:best.image,imageResults:results,imageMessage:`Image automatically attached (${best.score}/100 confidence). Check the preview and replace it if the pack is incorrect.`});
+          return;
+        }
+      }
+      if (results.length) {
+        await supabase.from("universal_products").update({
+          candidate_image_url: best.image,
+          image_source: best.source,
+          image_license: best.license || null,
+          source_url: best.sourceUrl || null,
+          verification_status: "pending",
+          data_review_status: "pending"
+        }).eq("id", row.id);
+      }
+    }
+    updateRow(key,{searching:false,imageResults:results,imageMessage:results.length?`Found ${results.length} candidates. ${highConfidence?"Image saved automatically; verify the preview.":"No safe automatic match; choose the correct image to approve."}`:"No results. Try another search or paste a direct image URL."});
   };
   const saveImage=async(key:string,url?:string)=>{
     const row=rows.find(x=>x.key===key);if(!row?.id)return;
