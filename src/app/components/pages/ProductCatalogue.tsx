@@ -86,9 +86,25 @@ export default function ProductCatalogue() {
         if((data.image_url||null)!==(payload.image_url||null))throw new Error("Product details saved, but Supabase did not confirm the image URL. Refresh and check database permissions.");
         setNotice("Master product updated. Image URL verified in the database; vendor-specific image overrides were left unchanged.");
       } else {
-        const {error}=await supabase.from("universal_products").insert(payload).select("id").single();
+        const {data:created,error}=await supabase.from("universal_products").insert(payload).select("id").single();
         if(error)throw error;
-        setNotice("Master product created.");
+        if(!created?.id)throw new Error("Product was saved but Supabase did not return its master product ID.");
+        if(!payload.image_url){
+          setNotice("Master product created. Searching for image options…");
+          const {data:discovery,error:discoveryError}=await supabase.functions.invoke("catalogue-engine-proxy",{
+            body:{action:"admin_discover_product_images",payload:{product_id:created.id,limit:6}}
+          });
+          if(discoveryError){
+            setNotice("Master product created, but automatic image discovery could not start: "+discoveryError.message);
+          }else if(discovery?.success===false){
+            setNotice("Master product created, but image discovery failed: "+String(discovery.error||"Unknown error"));
+          }else{
+            const count=Number(discovery?.staged||0);
+            setNotice("Master product created. "+count+" image candidate(s) found and sent to the Admin review queue. Check Catalogue Engine Queue before publishing.");
+          }
+        }else{
+          setNotice("Master product created with the image URL you supplied.");
+        }
       }
       setModalOpen(false); editingIdRef.current=null; setEditing(null); setForm({...emptyForm}); await load();
     } catch(e:any){setError(e?.message||"Could not save product.");}
@@ -199,7 +215,7 @@ export default function ProductCatalogue() {
         <label className="space-y-1 text-xs font-semibold text-slate-600">Category<select value={form.category_id||""} onChange={e=>setField("category_id",e.target.value)} className={inputClass}><option value="">Uncategorised</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="space-y-1 text-xs font-semibold text-slate-600">Status<select value={form.status||"active"} onChange={e=>setField("status",e.target.value)} className={inputClass}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
         <label className="space-y-1 text-xs font-semibold text-slate-600 sm:col-span-2">Description<textarea value={form.description||""} onChange={e=>setField("description",e.target.value)} className={inputClass} rows={2}/></label>
-        <div className="space-y-2 sm:col-span-2"><label className="block text-xs font-semibold text-slate-700">Shared product image URL</label><a href={imageSearch} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"><Search size={14}/> Search Google Images <ExternalLink size={12}/></a><input value={form.image_url||""} onChange={e=>setField("image_url",e.target.value)} placeholder="Paste direct image address here (https://…)" className={inputClass}/>{form.image_url&&<img src={form.image_url} alt="Product preview" className="h-28 w-28 rounded-lg border bg-white object-contain"/>}<p className="text-[11px] text-slate-500">Saving updates the shared master image only.</p></div>
+        <div className="space-y-2 sm:col-span-2"><label className="block text-xs font-semibold text-slate-700">Optional image URL override</label><input value={form.image_url||""} onChange={e=>setField("image_url",e.target.value)} placeholder="Leave empty to discover image options automatically" className={inputClass}/>{form.image_url&&<img src={form.image_url} alt="Product preview" className="h-28 w-28 rounded-lg border bg-white object-contain"/>}<p className="text-[11px] text-slate-500">Leave this blank to automatically discover image options after creating the product. Images remain pending until you review and finish approval.</p></div>
       </div>
       <div className="flex justify-end gap-2 border-t p-5"><button onClick={closeModal} className="rounded-lg border px-4 py-2 text-sm">Cancel</button><button disabled={saving} onClick={()=>void save()} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Save size={15}/>{saving?"Saving…":editingIdRef.current?"Update product":"Save product"}</button></div>
     </div></div>}
