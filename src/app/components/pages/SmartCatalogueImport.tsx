@@ -131,7 +131,7 @@ export default function SmartCatalogueImport() {
       }
       const insertedRows=inserted.map((p:any)=>{
         const source=selected.find(r=>normalize(r.name)===normalize(p.name||"")&&normalize(r.brand)===normalize(p.brand||"")&&normalize(r.pack_size||r.weight)===normalize(p.pack_size||p.weight||"")&&normalize(r.product_variant)===normalize(p.product_variant||""));
-        return { ...source!,id:p.id,name:p.name||source!.name,brand:p.brand||"",category_id:p.category_id||"",imageUrl:source!.imageUrl||p.image_url||"",imageQuery:p.name||source!.name, imageResults:[],imageMessage:"",searching:false,savingImage:false, };
+        return { ...source!,id:p.id,name:p.name||source!.name,brand:p.brand||"",category_id:p.category_id||"",imageUrl:source!.imageUrl||p.image_url||"",imageQuery:[p.name||source!.name,source!.brand,source!.pack_size||source!.weight,source!.product_variant,"product packaging"].filter(Boolean).join(" "), imageResults:[],imageMessage:"",searching:false,savingImage:false, };
       });
       for (const product of insertedRows) {
         const alias = String(product.name || "").trim();
@@ -179,11 +179,8 @@ export default function SmartCatalogueImport() {
     updateRow(key,{savingImage:true,imageMessage:"Saving image…"});
     const {error}=await supabase.from("universal_products").update({image_url:image||null,candidate_image_url:null,verification_status:image?"approved":"pending",data_review_status:image?"approved":"pending"}).eq("id",row.id);
     if(error){updateRow(key,{savingImage:false,imageMessage:error.message});return;}
-    if (image) {
-      const {error: listingError}=await supabase.from("products").update({image_url:image}).eq("universal_product_id",row.id).is("image_url",null);
-      if(listingError){updateRow(key,{savingImage:false,imageMessage:`Master image saved, but linked listings could not be refreshed: ${listingError.message}`});return;}
-    }
-    updateRow(key,{imageUrl:image,imageResults:[],savingImage:false,imageMessage:image?"Shared image saved. Linked customer listings without their own image can use this default.":"Image removed."});
+
+    updateRow(key,{imageUrl:image,imageResults:[],savingImage:false,imageMessage:image?"Shared master image saved. Vendor-specific image overrides remain unchanged; other listings can fall back to this master image.":"Image removed."});
   };
   const selectedCount=rows.filter(r=>r.selected&&r.status==="New").length;
   const input=<input ref={inputRef} type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e=>void handleFile(e.target.files?.[0])}/>;
