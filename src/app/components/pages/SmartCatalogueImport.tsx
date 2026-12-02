@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { Upload, Loader2, Search, Save, ArrowLeft, Image as ImageIcon } from "lucide-react";
+import { Upload, Loader2, Search, Save, ArrowLeft, Image as ImageIcon, ExternalLink } from "lucide-react";
 import { supabase } from "../../../lib/supabase";
 
 type ProductRow = {
@@ -7,7 +7,7 @@ type ProductRow = {
   barcode: string; manufacturer: string; weight: string; unit: string; description: string; product_variant: string; pack_size: string;
   selected: boolean; status: "New" | "Duplicate" | "Needs Review";
   imageUrl: string; imageQuery: string; imageResults: ImageResult[]; imageMessage: string;
-  searching: boolean; savingImage: boolean; aliases: string[];
+  searching: boolean; savingImage: boolean;
 };
 type ImageResult = { name: string; image: string; source: string; sourceUrl: string; license: string };
 
@@ -74,10 +74,10 @@ export default function SmartCatalogueImport() {
   const handleFile=async(file?:File)=>{
     if(!file)return;
     setError("");setNotice("");
-    if(!file.name.toLowerCase().endsWith(".csv")){setError("Please select a CSV file.");return;}
+    if(!/\.(csv|xlsx|xls)$/i.test(file.name)){setError("Please select a CSV or Excel file.");return;}
     setBusy(true);
     try{
-      const records=recordsFromCsv(await file.text());
+      let sourceText = ""; if (/\.(xlsx|xls)$/i.test(file.name)) { const XLSX = await import("xlsx"); const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" }); const sheet = workbook.Sheets[workbook.SheetNames[0]]; if (!sheet) throw new Error("The Excel file does not contain a worksheet."); sourceText = XLSX.utils.sheet_to_csv(sheet); } else { sourceText = await file.text(); } const records=recordsFromCsv(sourceText);
       const [categoryRows,masterResult]=await Promise.all([
         loadCategories(),
         supabase.from("universal_products").select("id,name,brand,barcode,weight,pack_size,unit,product_variant")
@@ -86,7 +86,7 @@ export default function SmartCatalogueImport() {
       const normalizeCategory=(v:string)=>normalize(v);
       const mapped=records.map((r,i)=>{
         const cat=categoryRows.find(c=>normalizeCategory(c.name)===normalizeCategory(r.category));
-        return {...r,key:`csv-${Date.now()}-${i}`,category_id:cat?.id||"",selected:true,status:"New" as const,imageUrl:"",imageQuery:r.name,imageResults:[],imageMessage:"",searching:false,savingImage:false,aliases:["","","",""]};
+        return {...r,key:`csv-${Date.now()}-${i}`,category_id:cat?.id||"",selected:true,status:"New" as const,imageUrl:"",imageQuery:r.name,imageResults:[],imageMessage:"",searching:false,savingImage:false,};
       });
       const seen=new Set<string>();const existing=masterResult.data||[];
       const marked=mapped.map(row=>{
@@ -115,9 +115,24 @@ export default function SmartCatalogueImport() {
       }
       const insertedRows=inserted.map((p:any)=>{
         const source=selected.find(r=>normalize(r.name)===normalize(p.name||"")&&normalize(r.brand)===normalize(p.brand||"")&&normalize(r.pack_size||r.weight)===normalize(p.pack_size||p.weight||"")&&normalize(r.product_variant)===normalize(p.product_variant||""));
-        return { ...source!,id:p.id,name:p.name||source!.name,brand:p.brand||"",category_id:p.category_id||"",imageUrl:p.image_url||"",imageQuery:p.name||source!.name, imageResults:[],imageMessage:"",searching:false,savingImage:false,aliases:["","","",""] };
+        return { ...source!,id:p.id,name:p.name||source!.name,brand:p.brand||"",category_id:p.category_id||"",imageUrl:p.image_url||"",imageQuery:p.name||source!.name, imageResults:[],imageMessage:"",searching:false,savingImage:false, };
       });
-      setRows(insertedRows);setStage("images");setNotice(`Created ${insertedRows.length} master products. Image discovery is optional. Add alternate vendor names to improve matching; products can be listed before a default image is available.`);
+      for (const product of insertedRows) {
+        const alias = String(product.name || "").trim();
+        if (!alias) continue;
+        const { data: matches, error: aliasReadError } = await supabase.from("universal_product_aliases").select("universal_product_id").ilike("alias", alias).limit(1);
+        if (aliasReadError) throw aliasReadError;
+        if (!matches?.length) {
+          const clean = normalize(alias);
+          const { error: aliasInsertError } = await supabase.from("universal_product_aliases").insert({
+            universal_product_id: product.id, alias, alias_name: alias, normalized_alias: clean,
+            brand_normalized: normalize(product.brand || ""), pack_normalized: normalize(product.pack_size || product.weight || ""),
+            unit_normalized: normalize(product.unit || ""), variant_normalized: normalize(product.product_variant || ""), source: "csv_import"
+          });
+          if (aliasInsertError && aliasInsertError.code !== "23505") throw aliasInsertError;
+        }
+      }
+      setRows(insertedRows);setStage("images");setNotice(`Created ${insertedRows.length} master products. Open Google Images, copy each image address and paste it below.`);
     }catch(e:any){setError(e?.message||"Product import failed.");}
     finally{setBusy(false);}
   };
@@ -148,29 +163,18 @@ export default function SmartCatalogueImport() {
     updateRow(key,{savingImage:true,imageMessage:"Saving image…"});
     const {error}=await supabase.from("universal_products").update({image_url:image||null,candidate_image_url:null,verification_status:image?"approved":"pending",data_review_status:image?"approved":"pending"}).eq("id",row.id);
     if(error){updateRow(key,{savingImage:false,imageMessage:error.message});return;}
-    updateRow(key,{imageUrl:image,imageResults:[],savingImage:false,imageMessage:image?"Image saved to the shared catalogue.":"Image removed."});
-  };
-  const saveAliases=async(key:string)=>{
-    const row=rows.find(x=>x.key===key);if(!row?.id)return;
-    const desired=[...new Set(row.aliases.map(x=>x.trim()).filter(Boolean))].slice(0,4);
-    updateRow(key,{savingImage:true,imageMessage:"Saving aliases…"});
-    const {data:existingAliases,error:readError}=await supabase.from("universal_product_aliases").select("alias").eq("universal_product_id",row.id);
-    if(readError){updateRow(key,{savingImage:false,imageMessage:readError.message});return;}
-    const existingNames=new Set((existingAliases||[]).map((x:any)=>String(x.alias||"").trim().toLowerCase()));
-    const additions=desired.filter(alias=>!existingNames.has(alias.toLowerCase()));
-    if(additions.length){
-      const clean=(v:string)=>normalize(v);
-      const {error}=await supabase.from("universal_product_aliases").insert(additions.map(alias=>({universal_product_id:row.id,alias,alias_name:alias,normalized_alias:clean(alias),brand_normalized:clean(row.brand),pack_normalized:clean(row.pack_size||row.weight),unit_normalized:clean(row.unit),variant_normalized:clean(row.product_variant),source:"admin"})));
-      if(error){updateRow(key,{savingImage:false,imageMessage:error.message});return;}
+    if (image) {
+      const {error: listingError}=await supabase.from("products").update({image_url:image}).eq("universal_product_id",row.id).is("image_url",null);
+      if(listingError){updateRow(key,{savingImage:false,imageMessage:`Master image saved, but linked listings could not be refreshed: ${listingError.message}`});return;}
     }
-    updateRow(key,{savingImage:false,imageMessage:`${desired.length} aliases saved.`});
+    updateRow(key,{imageUrl:image,imageResults:[],savingImage:false,imageMessage:image?"Shared image saved. Linked customer listings without their own image can use this default.":"Image removed."});
   };
   const selectedCount=rows.filter(r=>r.selected&&r.status==="New").length;
-  const input=<input ref={inputRef} type="file" accept=".csv,text/csv,application/vnd.ms-excel" className="hidden" onChange={e=>void handleFile(e.target.files?.[0])}/>;
+  const input=<input ref={inputRef} type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e=>void handleFile(e.target.files?.[0])}/>;
 
   return <div className="w-full space-y-6">
     <div className="flex items-center justify-between gap-3 flex-wrap">
-      <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Smart Product Import</h1><p className="mt-1 text-sm text-slate-500">Import product identities from a wholesaler CSV. Product images are optional and can be discovered or approved separately.</p></div>
+      <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Smart Product Import</h1><p className="mt-1 text-sm text-slate-500">Import products from CSV or Excel, then add a shared image using Google Images. Aliases are generated automatically.</p></div>
       {stage!=="upload"&&<button onClick={()=>{setRows([]);setStage("upload");setError("");setNotice("");}} className="rounded-lg border px-3 py-2 text-sm flex items-center gap-2"><ArrowLeft size={15}/> New CSV</button>}
     </div>
     {error&&<div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
@@ -178,7 +182,7 @@ export default function SmartCatalogueImport() {
     {busy&&<div className="rounded-xl border bg-white p-5 flex items-center gap-3 text-sm text-slate-600"><Loader2 className="animate-spin text-emerald-600"/> Processing CSV catalogue…</div>}
     {stage==="upload"&&!busy&&<div className="max-w-3xl mx-auto pt-8">
       <div onDragEnter={e=>{e.preventDefault();setDrag(true);}} onDragOver={e=>{e.preventDefault();setDrag(true);}} onDragLeave={e=>{e.preventDefault();setDrag(false);}} onDrop={e=>{e.preventDefault();setDrag(false);void handleFile(e.dataTransfer.files?.[0]);}} onClick={()=>inputRef.current?.click()} className={`min-h-[280px] rounded-2xl border-2 border-dashed p-10 flex flex-col items-center justify-center gap-4 cursor-pointer transition-colors ${drag?"border-emerald-500 bg-emerald-50":"border-slate-300 bg-white hover:border-emerald-400"}`}>
-        {input}<Upload size={38} className="text-slate-400"/><div className="text-center"><p className="text-base font-semibold text-slate-800">Drag and drop your wholesaler CSV here, or click to browse</p><p className="mt-2 text-sm text-slate-500">CSV UTF-8 · Product name, brand, category, barcode, pack size and manufacturer</p></div><button type="button" className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white">Choose CSV file</button>
+        {input}<Upload size={38} className="text-slate-400"/><div className="text-center"><p className="text-base font-semibold text-slate-800">Drag and drop your wholesaler CSV or Excel file here, or click to browse</p><p className="mt-2 text-sm text-slate-500">CSV / XLSX / XLS · Product name, brand, category, barcode, pack size and manufacturer</p></div><button type="button" className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white">Choose CSV file</button>
       </div>
     </div>}
     {stage==="review"&&<>
@@ -190,13 +194,11 @@ export default function SmartCatalogueImport() {
     </>}
     {stage==="images"&&<>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3"><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Imported products</div><div className="mt-1 text-2xl font-bold">{rows.length}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Images saved</div><div className="mt-1 text-2xl font-bold text-emerald-700">{rows.filter(r=>!!r.imageUrl).length}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs uppercase text-slate-500">Images remaining</div><div className="mt-1 text-2xl font-bold">{rows.filter(r=>!r.imageUrl).length}</div></div></div>
-      <p className="text-sm text-slate-600">Review any available image suggestions when useful. Save up to four alternate vendor names so differently named listings can still match. Images do not control vendor price, stock or availability.</p>
+      <p className="text-sm text-slate-600">Click Google Images (the product name is prefilled), copy the image address from a result, paste it here and save. Vendor-specific images are never overwritten.</p>
       <div className="space-y-4">{rows.map(row=><div key={row.key} className="rounded-xl border bg-white p-4 space-y-3"><div className="flex flex-wrap items-center gap-3"><div className="h-20 w-20 shrink-0 rounded-lg border bg-slate-50 flex items-center justify-center overflow-hidden">{row.imageUrl?<img src={row.imageUrl} alt={row.name} className="h-full w-full object-contain"/>:<ImageIcon className="text-slate-300"/>}</div><div className="min-w-0 flex-1"><div className="font-semibold text-slate-900">{row.name}</div><div className="text-xs text-slate-500">{row.brand||"No brand"} · {row.weight||"Pack size not set"} · {row.barcode||"No barcode"}</div><div className="text-xs text-slate-400">{row.id}</div></div><span className="text-xs text-slate-500">{row.imageUrl?"Image selected":"Image not selected"}</span></div>
-        <div className="grid gap-2 md:grid-cols-[1fr_auto]"><input value={row.imageQuery} onChange={e=>updateRow(row.key,{imageQuery:e.target.value})} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchImages(row.key);}}} placeholder="Search product image online" className="rounded-lg border px-3 py-2 text-sm"/><button disabled={row.searching} onClick={()=>void searchImages(row.key)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{row.searching?<Loader2 className="animate-spin"/>:<Search size={15}/>} Search images</button></div>
+        <div className="grid gap-2 md:grid-cols-[1fr_auto]"><input value={row.imageQuery} onChange={e=>updateRow(row.key,{imageQuery:e.target.value})} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchImages(row.key);}}} placeholder="Search product image online" className="rounded-lg border px-3 py-2 text-sm"/><a href={"https://www.google.com/search?tbm=isch&q="+encodeURIComponent(row.name+" "+(row.brand||"")+" product packaging")} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white"><Search size={15}/> Search Google Images <ExternalLink size={13}/></a></div>
         {row.imageMessage&&<p className="text-xs text-slate-600">{row.imageMessage}</p>}
-        {row.imageResults.length>0&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{row.imageResults.map((img,i)=><div key={img.image+i} className="rounded-lg border p-2 space-y-2"><img src={img.image} alt={img.name} className="h-28 w-full object-contain bg-slate-50 rounded"/><div className="text-xs font-semibold line-clamp-2">{img.name}</div><div className="text-[10px] text-slate-500">{img.source} · {img.license}</div><div className="flex gap-2"><button onClick={()=>void saveImage(row.key,img.image)} className="flex-1 rounded bg-emerald-600 text-white text-xs py-2">Use image</button>{img.sourceUrl&&<a href={img.sourceUrl} target="_blank" rel="noreferrer" className="rounded border text-xs px-2 py-2">Source</a>}</div></div>)}</div>}
-        <div className="flex flex-col sm:flex-row gap-2"><input value={row.imageUrl} onChange={e=>updateRow(row.key,{imageUrl:e.target.value})} placeholder="Paste direct image URL (https://…)" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm"/><button disabled={row.savingImage||!row.imageUrl} onClick={()=>void saveImage(row.key)} className="rounded-lg border px-4 py-2 text-sm font-semibold">Save image URL</button><button disabled={row.savingImage} onClick={()=>void saveAliases(row.key)} className="rounded-lg border px-4 py-2 text-sm font-semibold">Save aliases</button></div>
-        <div className="rounded-lg bg-slate-50 p-3 space-y-2"><div className="text-xs font-semibold text-slate-700">Alternate vendor names (up to 4)</div><div className="grid gap-2 sm:grid-cols-2">{row.aliases.map((value,index)=><input key={index} value={value} onChange={e=>updateRow(row.key,{aliases:row.aliases.map((v,i)=>i===index?e.target.value:v)})} placeholder={`Alias ${index+1}`} className="rounded-lg border bg-white px-3 py-2 text-sm"/>)}</div></div>
+<div className="flex flex-col sm:flex-row gap-2"><input value={row.imageUrl} onChange={e=>updateRow(row.key,{imageUrl:e.target.value})} placeholder="Paste copied image address here (https://…)" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm"/><button disabled={row.savingImage||!row.imageUrl} onClick={()=>void saveImage(row.key)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save shared image URL</button></div>
       </div>)}</div>
       <div className="flex justify-end"><button onClick={()=>{setRows([]);setStage("upload");setNotice("Catalogue import and image review complete. Upload another CSV when ready.");}} className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white">Finish</button></div>
     </>}
