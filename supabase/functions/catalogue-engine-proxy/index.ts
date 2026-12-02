@@ -223,7 +223,7 @@ Deno.serve(async (req) => {
       method: config.method,
       headers,
       body: config.method === "GET" ? undefined : upstreamBody,
-      signal: AbortSignal.timeout(action === "admin_discover_product_images" ? 120_000 : 25_000),
+      signal: AbortSignal.timeout(action === "admin_discover_product_images" || action === "admin_discover_product_images_batch" ? 120_000 : 25_000),
     });
 
     return new Response(upstream.body, {
