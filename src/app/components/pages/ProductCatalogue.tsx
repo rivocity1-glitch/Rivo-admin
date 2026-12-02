@@ -96,12 +96,34 @@ export default function ProductCatalogue() {
 
   const deleteProducts = async (ids:string[]) => {
     if(!ids.length)return;
-    const label=ids.length===1?"this master product":`${ids.length} selected master products`;
-    if(!window.confirm(`Delete ${label}? This cannot be undone. Vendor listings and orders may have related references; the database may prevent deletion if they depend on these products.`))return;
+    const label=ids.length===1?"this master product":\`\${ids.length} selected master products\`;
+    if(!window.confirm(\`Delete \${label}? Vendor listings will be preserved but disconnected from the shared master catalogue. Their prices, stock, images and order records will remain unchanged. This action cannot be undone.\`))return;
     setError("");setNotice("");
-    const {error}=await supabase.from("universal_products").delete().in("id",ids);
-    if(error){setError(`Could not delete product(s): ${error.message}`);return;}
-    setSelected([]);setNotice(`Deleted ${ids.length} master product(s).`);await load();
+    try {
+      // Detach vendor listings first. universal_product_id is nullable, so
+      // preserve the vendor-owned product instead of deleting it or its history.
+      const {data:detached,error:detachError}=await supabase
+        .from("products")
+        .update({universal_product_id:null})
+        .in("universal_product_id",ids)
+        .select("id");
+      if(detachError)throw new Error(\`Could not detach linked vendor listings: \${detachError.message}\`);
+
+      const {error:deleteError}=await supabase
+        .from("universal_products")
+        .delete()
+        .in("id",ids);
+      if(deleteError) {
+        const count=detached?.length??0;
+        throw new Error(\`Master product deletion was blocked: \${deleteError.message}\${count? \` Vendor listings were safely detached first (\${count}); their data was preserved.\`:""}\`);
+      }
+      setSelected([]);
+      setNotice(\`Deleted \${ids.length} master product(s). Preserved and detached \${detached?.length??0} vendor listing(s).\`);
+      await load();
+    } catch(e:any) {
+      setError(e?.message||"Could not delete product(s).");
+      await load();
+    }
   };
   const toggleSelected = (id:string) => setSelected(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
   const allVisibleSelected=products.length>0&&products.every(p=>selected.includes(p.id));
