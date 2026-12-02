@@ -32,13 +32,13 @@ function parseCsv(text: string): string[][] {
   return rows;
 }
 const HEADER_ALIASES: Record<string, string[]> = {
-  name: ["name","product","product_name","productname","product_title","item","item_name","item_description","description_of_goods","product_description","product_desc","goods_description","material_description","name_of_product","product_name_english","item_details","product_details"],
+  name: ["name","description","product","product_name","productname","product_title","item","item_name","item_description","description_of_goods","product_description","product_desc","goods_description","material_description","name_of_product","product_name_english","item_details","product_details"],
   brand: ["brand","brand_name","make"], category: ["category","category_name","product_category","vendor_category"],
   barcode: ["barcode","ean","upc","ean_code","barcode_ean","gtin"],
   manufacturer: ["manufacturer","manufacturer_name","mfg","made_by"],
   weight: ["weight","pack_size","size","variant","packing","pack","quantity_per_pack","net_weight","net_quantity"],
   unit: ["unit","unit_of_measure","uom"], product_variant: ["product_variant","variant_name","flavour","flavor","type"],
-  pack_size: ["pack_size","net_quantity","packaging_size","packaging","size"], description: ["description","long_description","details"]
+  pack_size: ["pack_size","net_quantity","packaging_size","packaging","size"] , description: ["long_description","details"]
 };
 const headerKey = (value: unknown) => String(value ?? "").toLowerCase().trim().replace(/\\uFEFF/g,"").replace(/[＊*]/g,"").replace(/\\([^)]*\\)/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
 function recordsFromGrid(grid: unknown[][]) {
