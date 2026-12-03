@@ -16,7 +16,6 @@ import {
   Store,
   Users,
   UserPlus,
-  PackageSearch,
 } from "lucide-react";
 import { Dashboard } from "./components/pages/Dashboard";
 import { Vendors } from "./components/pages/Vendors";
@@ -34,9 +33,9 @@ import { Subscriptions } from "./components/pages/Subscriptions";
 import { Notifications } from "./components/pages/Notifications";
 import { Analytics } from "./components/pages/Analytics";
 import { Settings } from "./components/pages/Settings";
-import { CatalogueManagement } from "./components/pages/CatalogueManagement";
 import { supabase } from "../lib/supabase";
 import RequestsCenter from "./components/pages/RequestsCenter";
+import SmartCatalogueImport from "./components/pages/SmartCatalogueImport";
 import { NotificationService } from "../services/notificationService";
 import { BrowserNotification } from "../services/browserNotification";
 
@@ -64,6 +63,7 @@ export default function App() {
     if (!session) return;
 
     let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
 
     async function initNotifications() {
       try {
@@ -71,27 +71,25 @@ export default function App() {
           data: { user },
         } = await supabase.auth.getUser();
 
-        if (!user) return;
+        if (!user || cancelled) return;
 
         const initialUnread =
           await NotificationService.getUnreadCount(user.id);
 
-        const initialCount = Array.isArray(initialUnread?.data)
-          ? initialUnread.data.length
-          : 0;
-
+        if (cancelled) return;
+        const initialCount = initialUnread.count ?? initialUnread.data?.length ?? 0;
         setUnreadNotificationCount(initialCount);
 
-        unsubscribe = NotificationService.subscribe(
+        if (cancelled) return;
+        const stop = NotificationService.subscribe(
           user.id,
           async (notification: any) => {
+            if (cancelled) return;
             const updatedUnread =
               await NotificationService.getUnreadCount(user.id);
 
-            const updatedCount = Array.isArray(updatedUnread?.data)
-              ? updatedUnread.data.length
-              : 0;
-
+            if (cancelled) return;
+            const updatedCount = updatedUnread.count ?? updatedUnread.data?.length ?? 0;
             setUnreadNotificationCount(updatedCount);
 
             if (notification?.title && notification?.message) {
@@ -105,20 +103,20 @@ export default function App() {
             }
           }
         );
+        if (cancelled) stop();
+        else unsubscribe = stop;
       } catch (err) {
-        console.error(
-          "Failed to initialize notification system:",
-          err
-        );
+        if (!cancelled) {
+          console.error("Failed to initialize notification system:", err);
+        }
       }
     }
 
-    initNotifications();
+    void initNotifications();
 
     return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      cancelled = true;
+      unsubscribe?.();
     };
   }, [session]);
 
@@ -197,7 +195,6 @@ export default function App() {
         .from("refunds")
         .select("*", { count: "exact", head: true })
         .eq("status", "pending");
-
       if (errRef) throw errRef;
 
       setSidebarCounts({
@@ -394,9 +391,9 @@ export default function App() {
       icon: <BarChart3 className="w-4 h-4" />,
     },
     {
-      id: "catalogue-management",
-      label: "Catalogue Management",
-      icon: <PackageSearch className="w-4 h-4" />,
+      id: "product-import",
+      label: "Master Product Import",
+      icon: <ShoppingBag className="w-4 h-4" />,
     },
     {
       id: "settings",
@@ -591,8 +588,7 @@ export default function App() {
               {new Date().toLocaleDateString(
                 "en-US",
                 {
-                  weekday: "short",
-                  day: "numeric",
+                  weekday: "short",                  day: "numeric",
                   month: "short",
                   year: "numeric",
                 }
@@ -666,7 +662,10 @@ export default function App() {
             <Settings />
           )}
 
-          {currentTab === "catalogue-management" && <CatalogueManagement />}
+          {currentTab === "product-import" && <SmartCatalogueImport />}
+
+
+
 
           {currentTab !== "dashboard" &&
             currentTab !== "vendors" &&
@@ -684,7 +683,8 @@ export default function App() {
             currentTab !== "notifications" &&
             currentTab !== "analytics" &&
             currentTab !== "settings" &&
-            currentTab !== "catalogue-management" && (
+            currentTab !== "product-import" &&
+            (
               <div className="bg-white border border-[#E2E8F0] rounded-xl p-16 text-center text-xs font-medium text-[#94A3B8]">
                 The{" "}
                 <span className="capitalize text-[#475569] font-semibold">

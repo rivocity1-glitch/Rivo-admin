@@ -172,19 +172,19 @@ interface HistoryRow {
 }
 
 function money(value: number | null | undefined) {
-  return `₹${Number(value || 0).toLocaleString("en-IN", {
+  return `Γé╣${Number(value || 0).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return "—";
+  if (!value) return "ΓÇö";
 
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "—";
+    return "ΓÇö";
   }
 
   return date.toLocaleDateString("en-IN", {
@@ -195,12 +195,12 @@ function formatDate(value?: string | null) {
 }
 
 function formatDateTime(value?: string | null) {
-  if (!value) return "—";
+  if (!value) return "ΓÇö";
 
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "—";
+    return "ΓÇö";
   }
 
   return date.toLocaleString("en-IN", {
@@ -555,7 +555,7 @@ export function Settlements() {
   }, [customers]);
 
   const getCustomerName = (order?: Order | null) => {
-    if (!order?.customer_id) return "—";
+    if (!order?.customer_id) return "ΓÇö";
     const customer = customerMap.get(order.customer_id);
     if (!customer) return "Customer";
     const fullName = [customer.first_name, customer.last_name]
@@ -591,7 +591,7 @@ export function Settlements() {
         [customer?.first_name, customer?.last_name].filter(Boolean).join(" ") ||
         customer?.phone || customer?.mobile_number || "Customer";
     }
-    return "—";
+    return "ΓÇö";
   };
 
   const riderPayoutEligibleOrderIds = useMemo(() => {
@@ -709,7 +709,7 @@ export function Settlements() {
         customerName.includes(search);
       const matchesEntity = ledgerEntityFilter === "all" ||
         String(item.entity_type || "").toLowerCase() === ledgerEntityFilter ||
-        (ledgerEntityFilter === "customer" && customerName !== "—");
+        (ledgerEntityFilter === "customer" && customerName !== "ΓÇö");
       const matchesEntry = ledgerEntryFilter === "all" ||
         String(item.entry_type || "").toLowerCase() === ledgerEntryFilter;
       const matchesTransaction = ledgerTransactionFilter === "all" ||
@@ -785,8 +785,8 @@ export function Settlements() {
             order.created_at,
           amount: getVendorEarning(order),
           paymentMethod:
-            settlement.payment_method || "—",
-          utr: settlement.utr_number || "—",
+            settlement.payment_method || "ΓÇö",
+          utr: settlement.utr_number || "ΓÇö",
         });
       });
     });
@@ -822,8 +822,8 @@ export function Settlements() {
             order.created_at,
           amount: Number(order.rider_earning || 0),
           paymentMethod:
-            settlement.payment_method || "—",
-          utr: settlement.utr_number || "—",
+            settlement.payment_method || "ΓÇö",
+          utr: settlement.utr_number || "ΓÇö",
         });
       });
     });
@@ -1193,7 +1193,7 @@ export function Settlements() {
 
       const selectedRemarks = formRemarks.trim();
       const vendorMessage = [
-        `Your payout of ₹${Number(selectedSettlement.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} has been processed by RivoCity.`,
+        `Your payout of Γé╣${Number(selectedSettlement.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} has been processed by RivoCity.`,
         selectedRemarks,
         `Payment method: ${formPaymentMethod.trim()}.`,
         formUtr.trim() ? `Transaction reference: ${formUtr.trim()}.` : "",
@@ -1293,13 +1293,13 @@ export function Settlements() {
       }
 
       if (selectedType === "vendor" && notifyVendorOnPayment) {
-        const notificationResult = await sendNotification({
-          userType: "vendor",
-          userId: entityId,
+        const { error: notificationError } = await supabase.from("notifications").insert({
+          recipient_id: entityId,
+          recipient_type: "vendor",
           title: "Vendor Payout Processed",
           message: vendorMessage,
           type: "settlement",
-          referenceId: settlementId,
+          reference_id: settlementId,
           metadata: {
             settlement_id: settlementId,
             amount: Number(selectedSettlement.amount || 0),
@@ -1307,9 +1307,11 @@ export function Settlements() {
             utr_number: formUtr.trim() || null,
             order_ids: orderIds,
           },
+          is_read: false,
+          created_at: paidAt,
         });
-        if (!notificationResult.success) {
-          console.error("Vendor payout notification failed:", notificationResult.error);
+        if (notificationError) {
+          console.error("Vendor payout notification failed:", notificationError);
           showToast("Payout recorded, but the vendor notification could not be sent.", "error");
         }
       }
@@ -1889,7 +1891,7 @@ export function Settlements() {
 
                         <td className="p-3">
                           <div className="text-xs font-bold capitalize">{item.entity_type === "platform" ? "Rivo Platform" : item.entity_type}</div>
-                          <div className="text-[10px] text-slate-500 mt-0.5">{item.entity_type === "vendor" ? (vendorMap.get(item.entity_id || "")?.shop_name || "Vendor") : item.entity_type === "rider" ? (riderMap.get(item.entity_id || "")?.rider_name || "Rider") : (getLedgerCustomerName(item) !== "—" ? getLedgerCustomerName(item) : "—")}</div>
+                          <div className="text-[10px] text-slate-500 mt-0.5">{item.entity_type === "vendor" ? (vendorMap.get(item.entity_id || "")?.shop_name || "Vendor") : item.entity_type === "rider" ? (riderMap.get(item.entity_id || "")?.rider_name || "Rider") : (getLedgerCustomerName(item) !== "ΓÇö" ? getLedgerCustomerName(item) : "ΓÇö")}</div>
                         </td>
 
                         <td className="p-3 text-xs">
@@ -1899,7 +1901,7 @@ export function Settlements() {
                         <td className="p-3 text-xs text-slate-500">
                           {item.remarks ||
                             item.reference_id ||
-                            "—"}
+                            "ΓÇö"}
                         </td>
 
                         <td className="p-3 text-right font-black text-xs">
@@ -2117,12 +2119,12 @@ export function Settlements() {
                         </div>
                         <div className="text-xs text-slate-600 mt-0.5">
                           {item.entity_type === "customer"
-                            ? (getLedgerCustomerName(item) !== "—" ? getLedgerCustomerName(item) : "Customer")
+                            ? (getLedgerCustomerName(item) !== "ΓÇö" ? getLedgerCustomerName(item) : "Customer")
                             : item.entity_type === "vendor"
                               ? (vendorMap.get(item.entity_id || "")?.shop_name || vendorMap.get(item.entity_id || "")?.owner_name || "Vendor")
                               : item.entity_type === "rider"
                                 ? (riderMap.get(item.entity_id || "")?.rider_name || "Rider")
-                                : (getLedgerCustomerName(item) !== "—" ? `Order customer: ${getLedgerCustomerName(item)}` : "Platform")}
+                                : (getLedgerCustomerName(item) !== "ΓÇö" ? `Order customer: ${getLedgerCustomerName(item)}` : "Platform")}
                         </div>
                         {item.entity_id && <div className="font-mono text-[8px] text-slate-400 mt-1">{item.entity_id}</div>}
                       </td>
@@ -2133,7 +2135,7 @@ export function Settlements() {
 
                       <td className="p-3 font-mono text-[9px] text-slate-400">
                         {item.reference_id ||
-                          "—"}
+                          "ΓÇö"}
                       </td>
 
                       <td className="p-3">
@@ -2445,7 +2447,7 @@ export function Settlements() {
 
                     <span className="font-semibold">
                       {selectedSettlement.payment_method ||
-                        "—"}
+                        "ΓÇö"}
                     </span>
                   </div>
 
@@ -2456,7 +2458,7 @@ export function Settlements() {
 
                     <span className="font-mono font-semibold">
                       {selectedSettlement.utr_number ||
-                        "—"}
+                        "ΓÇö"}
                     </span>
                   </div>
                 </div>
@@ -2536,7 +2538,7 @@ export function Settlements() {
 
                               <td className="p-3 text-[10px] font-bold uppercase">
                                 {order.order_status ||
-                                  "—"}
+                                  "ΓÇö"}
                               </td>
 
                               <td className="p-3 text-xs">
@@ -2605,7 +2607,7 @@ export function Settlements() {
                       selectedSettlement,
                       selectedType
                     )}{" "}
-                    ·{" "}
+                    ┬╖{" "}
                     {money(
                       selectedSettlement.amount
                     )}
@@ -2673,10 +2675,10 @@ export function Settlements() {
                     <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-4">
                       <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Vendor Payment Details</div>
                       <div className="grid grid-cols-2 gap-3 text-xs">
-                        <div><div className="text-[9px] uppercase text-slate-400">Store</div><div className="font-semibold break-words">{vendor?.shop_name || profile?.store_name || "—"}</div></div>
-                        <div><div className="text-[9px] uppercase text-slate-400">Owner / Account Name</div><div className="font-semibold break-words">{ownerName || accountHolder || "—"}</div></div>
-                        <div><div className="text-[9px] uppercase text-slate-400">Mobile Number</div><div className="font-semibold break-words">{phone || "—"}</div></div>
-                        <div><div className="text-[9px] uppercase text-slate-400">Email</div><div className="font-semibold break-words">{email || "—"}</div></div>
+                        <div><div className="text-[9px] uppercase text-slate-400">Store</div><div className="font-semibold break-words">{vendor?.shop_name || profile?.store_name || "ΓÇö"}</div></div>
+                        <div><div className="text-[9px] uppercase text-slate-400">Owner / Account Name</div><div className="font-semibold break-words">{ownerName || accountHolder || "ΓÇö"}</div></div>
+                        <div><div className="text-[9px] uppercase text-slate-400">Mobile Number</div><div className="font-semibold break-words">{phone || "ΓÇö"}</div></div>
+                        <div><div className="text-[9px] uppercase text-slate-400">Email</div><div className="font-semibold break-words">{email || "ΓÇö"}</div></div>
                       </div>
                       <div className="border-t border-gray-200 pt-3">
                         <div className="text-[9px] font-black uppercase text-slate-400 mb-2">Bank / UPI Details</div>
@@ -2690,7 +2692,7 @@ export function Settlements() {
                           ].map(([label, fieldValue]) => (
                             <div key={String(label)}>
                               <div className="text-[9px] uppercase text-slate-400">{label}</div>
-                              <div className={`font-semibold break-words ${fieldValue ? "text-slate-900" : "text-slate-300"}`}>{fieldValue || "—"}</div>
+                              <div className={`font-semibold break-words ${fieldValue ? "text-slate-900" : "text-slate-300"}`}>{fieldValue || "ΓÇö"}</div>
                             </div>
                           ))}
                         </div>
@@ -2716,17 +2718,17 @@ export function Settlements() {
                     <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-3">
                       <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Rider Payment Details</div>
                       <div className="grid grid-cols-2 gap-3 text-xs">
-                        <div><div className="text-[9px] uppercase text-slate-400">Rider Name</div><div className="font-semibold break-words">{rider?.rider_name || "—"}</div></div>
-                        <div><div className="text-[9px] uppercase text-slate-400">Mobile Number</div><div className="font-semibold break-words">{rider?.phone || "—"}</div></div>
-                        <div className="col-span-2"><div className="text-[9px] uppercase text-slate-400">Email</div><div className="font-semibold break-words">{rider?.email || "—"}</div></div>
+                        <div><div className="text-[9px] uppercase text-slate-400">Rider Name</div><div className="font-semibold break-words">{rider?.rider_name || "ΓÇö"}</div></div>
+                        <div><div className="text-[9px] uppercase text-slate-400">Mobile Number</div><div className="font-semibold break-words">{rider?.phone || "ΓÇö"}</div></div>
+                        <div className="col-span-2"><div className="text-[9px] uppercase text-slate-400">Email</div><div className="font-semibold break-words">{rider?.email || "ΓÇö"}</div></div>
                       </div>
                       {!hasPaymentDetails && <p className="text-xs text-amber-700">No bank, UPI, or QR details are saved on this rider's record.</p>}
                       {(rider?.account_holder_name || rider?.bank_name || rider?.account_number || rider?.ifsc_code) && (
                         <div className="grid grid-cols-2 gap-3 text-xs">
-                          <div><div className="text-[9px] uppercase text-slate-400">Account Holder</div><div className="font-semibold break-words">{rider?.account_holder_name || "—"}</div></div>
-                          <div><div className="text-[9px] uppercase text-slate-400">Bank</div><div className="font-semibold break-words">{rider?.bank_name || "—"}</div></div>
-                          <div><div className="text-[9px] uppercase text-slate-400">Account Number</div><div className="font-semibold break-all">{rider?.account_number || "—"}</div></div>
-                          <div><div className="text-[9px] uppercase text-slate-400">IFSC</div><div className="font-semibold">{rider?.ifsc_code || "—"}</div></div>
+                          <div><div className="text-[9px] uppercase text-slate-400">Account Holder</div><div className="font-semibold break-words">{rider?.account_holder_name || "ΓÇö"}</div></div>
+                          <div><div className="text-[9px] uppercase text-slate-400">Bank</div><div className="font-semibold break-words">{rider?.bank_name || "ΓÇö"}</div></div>
+                          <div><div className="text-[9px] uppercase text-slate-400">Account Number</div><div className="font-semibold break-all">{rider?.account_number || "ΓÇö"}</div></div>
+                          <div><div className="text-[9px] uppercase text-slate-400">IFSC</div><div className="font-semibold">{rider?.ifsc_code || "ΓÇö"}</div></div>
                         </div>
                       )}
                       {rider?.upi_id && <div className="text-xs"><span className="text-slate-400">UPI ID: </span><span className="font-semibold">{rider.upi_id}</span></div>}

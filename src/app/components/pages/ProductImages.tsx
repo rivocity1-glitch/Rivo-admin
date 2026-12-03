@@ -197,6 +197,37 @@ export function ProductImages() {
       });
       if (uploadError) throw uploadError;
       const { data: publicData } = supabase.storage.from(BUCKET).getPublicUrl(objectPath);
+      // Keep the canonical field and shared gallery in sync. Customer and
+      // vendor apps read the gallery first and use universal_products.image_url
+      // as the compatibility fallback.
+      const { error: demoteError } = await supabase.from("universal_product_images")
+        .update({ is_primary: false })
+        .eq("universal_product_id", item.product.id);
+      if (demoteError) throw demoteError;
+
+      const { data: existingGalleryImage, error: galleryReadError } = await supabase
+        .from("universal_product_images")
+        .select("id")
+        .eq("universal_product_id", item.product.id)
+        .eq("image_url", publicData.publicUrl)
+        .maybeSingle();
+      if (galleryReadError) throw galleryReadError;
+
+      if (existingGalleryImage?.id) {
+        const { error: galleryUpdateError } = await supabase.from("universal_product_images")
+          .update({ is_primary: true, source: "admin" })
+          .eq("id", existingGalleryImage.id);
+        if (galleryUpdateError) throw galleryUpdateError;
+      } else {
+        const { error: galleryInsertError } = await supabase.from("universal_product_images").insert({
+          universal_product_id: item.product.id,
+          image_url: publicData.publicUrl,
+          is_primary: true,
+          source: "admin"
+        });
+        if (galleryInsertError) throw galleryInsertError;
+      }
+
       const { error: updateError } = await supabase.from("universal_products").update({
         image_url: publicData.publicUrl,
         candidate_image_url: null,
@@ -218,11 +249,22 @@ export function ProductImages() {
     }
   }
 
-  const exactUnapprovedMatches = queue.filter(item =>
+  // A folder can contain several images that all match one product name
+  // (for example front/back pack shots). Do not let bulk-add overwrite that
+  // product repeatedly; those rows must be reviewed and assigned individually.
+  const exactCandidateRows = queue.filter(item =>
     item.status === "matched" &&
     !!item.product &&
     !item.product.image_url &&
     /^(Exact catalogue code|Exact barcode|Exact catalogue UUID|Exact product name)/.test(item.matchReason)
+  );
+  const exactMatchCounts = new Map<string, number>();
+  exactCandidateRows.forEach(item => {
+    const productId = item.product!.id;
+    exactMatchCounts.set(productId, (exactMatchCounts.get(productId) || 0) + 1);
+  });
+  const exactUnapprovedMatches = exactCandidateRows.filter(item =>
+    exactMatchCounts.get(item.product!.id) === 1
   );
 
   async function approveAllExactMatches() {
@@ -245,7 +287,7 @@ export function ProductImages() {
       </div>
       <div className="flex gap-2">
         <button onClick={() => void loadProducts()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border bg-white px-3 py-2.5 text-sm font-semibold"><RefreshCw size={16} className={loading ? "animate-spin" : ""}/> Refresh</button>
-        <button onClick={() => folderInput.current?.click()} disabled={loading || scanning} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><FolderOpen size={16}/> {scanning ? "Scanning…" : "Select image folder"}</button>
+        <button onClick={() => folderInput.current?.click()} disabled={loading || scanning} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><FolderOpen size={16}/> {scanning ? "ScanningΓÇª" : "Select image folder"}</button>
         <input ref={folderInput} type="file" accept="image/*" multiple className="hidden" {...({ webkitdirectory: "", directory: "" } as any)} onChange={e => void scanFolder(e.target.files)}/>
       </div>
     </header>
@@ -266,12 +308,12 @@ export function ProductImages() {
 
     <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
       <div className="flex items-center gap-2 font-semibold"><HardDrive size={17}/> Local-first image processing</div>
-      <p className="mt-1 text-xs leading-5">Original files stay on your computer. Images are resized to a maximum 600 × 600 px and converted to WebP at 80% quality only when you approve an upload. Maximum uploaded file size: 2 MB. This page does not upload the selected folder automatically.</p>
+      <p className="mt-1 text-xs leading-5">Original files stay on your computer. Images are resized to a maximum 600 ├ù 600 px and converted to WebP at 80% quality only when you approve an upload. Maximum uploaded file size: 2 MB. This page does not upload the selected folder automatically.</p>
     </div>
 
     <div className="rounded-xl border bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-        <div><h2 className="font-bold text-slate-900">Local image review queue</h2><p className="text-xs text-slate-500">{queue.length.toLocaleString()} scanned files · {stats.uploaded} uploaded in this session · {stats.unmatched} unmatched</p></div>
+        <div><h2 className="font-bold text-slate-900">Local image review queue</h2><p className="text-xs text-slate-500">{queue.length.toLocaleString()} scanned files ┬╖ {stats.uploaded} uploaded in this session ┬╖ {stats.unmatched} unmatched</p></div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => void approveAllExactMatches()} disabled={uploadingKey !== null || exactUnapprovedMatches.length === 0} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
             Add all exact matches ({exactUnapprovedMatches.length})
@@ -282,17 +324,17 @@ export function ProductImages() {
       <div className="flex gap-2 border-b p-3">
         <div className="relative flex-1"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search filename, product, brand or barcode" className="h-10 w-full rounded-lg border pl-9 pr-3 text-sm"/></div>
       </div>
-      {loading ? <div className="p-10 text-center text-sm text-slate-500">Loading shared catalogue…</div> :
+      {loading ? <div className="p-10 text-center text-sm text-slate-500">Loading shared catalogueΓÇª</div> :
        visibleQueue.length === 0 ? <div className="p-10 text-center"><ImageIcon className="mx-auto text-slate-300" size={28}/><p className="mt-2 text-sm font-semibold text-slate-700">No files in this view</p><p className="mt-1 text-xs text-slate-500">Select your _REVIEW_REQUIRED folder to scan local images.</p></div> :
        <div className="divide-y">{visibleQueue.map(item => <div key={item.key} className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border bg-slate-50"><img src={item.previewUrl} alt="" className="h-full w-full object-contain" /></div>
-          <div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{item.file.name}</p><p className="truncate text-xs text-slate-500">{item.relativePath}</p><p className="text-[11px] text-slate-400">{bytes(item.file.size)} · {item.matchReason}</p>{item.error && <p className="mt-1 text-xs text-red-600">{item.error}</p>}</div>
+          <div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{item.file.name}</p><p className="truncate text-xs text-slate-500">{item.relativePath}</p><p className="text-[11px] text-slate-400">{bytes(item.file.size)} ┬╖ {item.matchReason}</p>{item.error && <p className="mt-1 text-xs text-red-600">{item.error}</p>}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2 lg:w-[44%]">
           <div className="relative min-w-0 flex-1">
             <input
-              value={item.product ? `${item.product.source_catalogue_id ? item.product.source_catalogue_id + " · " : ""}${item.product.name || "Unnamed"} — ${item.product.brand || "No brand"}` : manualQuery[item.key] || ""}
+              value={item.product ? `${item.product.source_catalogue_id ? item.product.source_catalogue_id + " ┬╖ " : ""}${item.product.name || "Unnamed"} ΓÇö ${item.product.brand || "No brand"}` : manualQuery[item.key] || ""}
               onFocus={() => setActiveSearchKey(item.key)}
               onBlur={() => window.setTimeout(() => setActiveSearchKey(current => current === item.key ? null : current), 150)}
               onChange={e => {
@@ -301,7 +343,7 @@ export function ProductImages() {
                 setManualQuery(v => ({ ...v, [item.key]: value }));
                 if (item.product) assignProduct(item.key, "");
               }}
-              placeholder="Search by RC product code, name, brand or barcode…"
+              placeholder="Search by RC product code, name, brand or barcodeΓÇª"
               className="w-full rounded-lg border p-2 text-xs"
             />
             {!item.product && activeSearchKey === item.key && (manualQuery[item.key] || "").trim().length >= 2 && (
@@ -317,7 +359,7 @@ export function ProductImages() {
                     assignProduct(item.key, p.id);
                   }} className="block w-full border-b px-3 py-2 text-left text-xs hover:bg-emerald-50">
                     <span className="font-semibold">{p.name}</span>
-                    <span className="ml-1 text-slate-500">{p.source_catalogue_id ? `· ${p.source_catalogue_id}` : ""} {p.brand || "No brand"} {p.barcode ? `· ${p.barcode}` : ""}</span>
+                    <span className="ml-1 text-slate-500">{p.source_catalogue_id ? `┬╖ ${p.source_catalogue_id}` : ""} {p.brand || "No brand"} {p.barcode ? `┬╖ ${p.barcode}` : ""}</span>
                   </button>
                 ))}
               </div>
@@ -329,7 +371,7 @@ export function ProductImages() {
         </div>
        </div>)}</div>}
       {filteredQueue.length > PAGE_SIZE && <div className="flex items-center justify-between border-t p-3 text-xs text-slate-500">
-        <span>Showing {((page - 1) * PAGE_SIZE) + 1}–{Math.min(page * PAGE_SIZE, filteredQueue.length)} of {filteredQueue.length.toLocaleString()} files</span>
+        <span>Showing {((page - 1) * PAGE_SIZE) + 1}ΓÇô{Math.min(page * PAGE_SIZE, filteredQueue.length)} of {filteredQueue.length.toLocaleString()} files</span>
         <div className="flex gap-2">
           <button type="button" disabled={page === 1} onClick={() => setPage(p => Math.max(1, p - 1))} className="rounded-lg border px-3 py-2 disabled:opacity-40">Previous</button>
           <button type="button" disabled={page * PAGE_SIZE >= filteredQueue.length} onClick={() => setPage(p => p + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Next</button>
