@@ -62,7 +62,7 @@ export default function ProductMatchingReview() {
     try {
       const [vendorResult, masterResult, aliasResult] = await Promise.all([
         supabase.from("products")
-          .select("id,name,brand,barcode,weight,pack_size,unit,product_variant,universal_product_id,vendor_id,status")
+          .select("id,name,brand,barcode,weight,unit,universal_product_id,vendor_id,status")
           .is("universal_product_id", null).order("name").limit(1000),
         supabase.from("universal_products")
           .select("id,name,brand,barcode,weight,pack_size,unit,product_variant,source_catalogue_id")
