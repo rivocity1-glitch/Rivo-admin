@@ -46,7 +46,10 @@ const HEADER_ALIASES: Record<string, string[]> = {
 };
 const headerKey = (value: unknown) => String(value ?? "").toLowerCase().trim().replace(/\\uFEFF/g,"").replace(/[∩╝è*]/g,"").replace(/\\([^)]*\\)/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
 const PACKAGING_TYPES = new Set(["pouch","bottle","jar","can","tin","sachet","packet","carton","box","tub","bag","tray","blister","strip","tube","drum","bucket","refill","spray","pump","wrapper","sleeve","sachet pack"]);
-const isPackagingType = (value: string) => PACKAGING_TYPES.has(normalize(value));
+const isPackagingType = (value: string) => {
+  const normalized=normalize(value);
+  return PACKAGING_TYPES.has(normalized)||[...PACKAGING_TYPES].some(type=>normalized.split(" ").includes(type));
+};
 function recordsFromGrid(grid: unknown[][]) {
   const rows = grid.map(row => (row || []).map(v => String(v ?? "").trim()));
   let headerIndex = -1; let indexes: Record<string,number> = {};
@@ -168,7 +171,9 @@ export default function SmartCatalogueImport() {
         return {...row,status:status as ProductRow["status"],selected:status==="New"};
       });
       setRows(marked);setFileName(file.name);setStage("review");
-      setNotice(`Read ${marked.length} product rows. ${marked.filter(x=>x.status==="Duplicate").length} existing or repeated products were excluded from import.`);
+      const duplicateCount=marked.filter(x=>x.status==="Duplicate").length;
+      const reviewCount=marked.filter(x=>x.status==="Needs Review").length;
+      setNotice(`Read ${marked.length} product rows: ${duplicateCount} exact duplicates and ${reviewCount} rows need review. Only new products are selected for import.`);
     }catch(e:any){setError(e?.message||"Could not read this CSV.");}
     finally{setBusy(false);if(inputRef.current)inputRef.current.value="";}
   };
@@ -190,6 +195,8 @@ export default function SmartCatalogueImport() {
       });
       for (const product of insertedRows) {
         const alias = String(product.name || "").trim();
+        // A repeated canonical name across different SKUs (for example pouch/bottle/jar) is not a safe name-only alias.
+        if (insertedRows.filter(other=>normalize(other.name)===normalize(product.name)).length>1) continue;
         if (!alias) continue;
         const { data: matches, error: aliasReadError } = await supabase.from("universal_product_aliases").select("universal_product_id").ilike("alias", alias).limit(1);
         if (aliasReadError) throw aliasReadError;
