@@ -172,7 +172,7 @@ interface HistoryRow {
 }
 
 function money(value: number | null | undefined) {
-  return `Γé╣${Number(value || 0).toLocaleString("en-IN", {
+  return `₹${Number(value || 0).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -1193,7 +1193,7 @@ export function Settlements() {
 
       const selectedRemarks = formRemarks.trim();
       const vendorMessage = [
-        `Your payout of Γé╣${Number(selectedSettlement.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} has been processed by RivoCity.`,
+        `Your payout of ₹${Number(selectedSettlement.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} has been processed by RivoCity.`,
         selectedRemarks,
         `Payment method: ${formPaymentMethod.trim()}.`,
         formUtr.trim() ? `Transaction reference: ${formUtr.trim()}.` : "",
