@@ -782,12 +782,13 @@ export default function RequestsCenter() {
         .from('notifications')
         .insert([
           {
-            recipient_id:
-              vendorId,
+            recipient_id: vendorId,
+            recipient_type: 'vendor',
             title,
             message,
             type: 'subscription',
             is_read: false,
+            deleted_at: null,
           },
         ]);
 
