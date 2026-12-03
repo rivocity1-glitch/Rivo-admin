@@ -36,13 +36,15 @@ function candidateFor(row: VendorProduct, master: MasterProduct, aliasMatch = fa
   const barcodeMatch = !!rowBarcode && rowBarcode === masterBarcode;
   const nameMatch = same(row.name, master.name);
   if (barcodeMatch) return { product: master, reason: "Barcode + compatible identity", exact: true };
-  if (nameMatch && (!row.brand || !master.brand || same(row.brand, master.brand)) &&
-      (!pack(row) || !pack(master) || pack(row) === pack(master)) &&
-      (!variant(row) || !variant(master) || variant(row) === variant(master)) &&
-      (!row.packaging_type || !master.packaging_type || same(row.packaging_type, master.packaging_type))) {
-    return { product: master, reason: "Canonical name + compatible attributes", exact: true };
-  }
-  return null;
+
+  // Without a barcode, missing brand or pack size is not evidence of SKU identity.
+  // Packaging and product variants must also match exactly (including both being blank).
+  if (!nameMatch || !row.brand || !master.brand || !same(row.brand, master.brand)) return null;
+  if (!pack(row) || !pack(master) || pack(row) !== pack(master)) return null;
+  if (norm(row.unit) !== norm(master.unit)) return null;
+  if (variant(row) !== variant(master)) return null;
+  if (norm(row.packaging_type) !== norm(master.packaging_type)) return null;
+  return { product: master, reason: "Canonical name + complete SKU attributes", exact: true };
 }
 
 export default function ProductMatchingReview() {
@@ -111,13 +113,17 @@ export default function ProductMatchingReview() {
       String(value || "").toLowerCase().includes(query.trim().toLowerCase())));
 
   async function approve(row: VendorProduct, target: MasterProduct) {
+    const barcodeMatch = !!row.barcode && !!target.barcode &&
+      String(row.barcode).replace(/\\D/g, "") === String(target.barcode).replace(/\\D/g, "");
     const mismatch = [
       row.brand && target.brand && !same(row.brand, target.brand) ? "brand mismatch" : "",
       pack(row) && pack(target) && pack(row) !== pack(target) ? "pack-size mismatch" : "",
       row.unit && target.unit && !same(row.unit, target.unit) ? "unit mismatch" : "",
-      variant(row) && variant(target) && variant(row) !== variant(target) ? "variant mismatch" : "",
-      row.packaging_type && target.packaging_type && !same(row.packaging_type, target.packaging_type) ? "packaging type mismatch" : "",
-      row.barcode && target.barcode && String(row.barcode).replace(/\\D/g, "") !== String(target.barcode).replace(/\\D/g, "") ? "barcode mismatch" : ""
+      variant(row) !== variant(target) ? "variant mismatch" : "",
+      norm(row.packaging_type) !== norm(target.packaging_type) ? "packaging type mismatch" : "",
+      row.barcode && target.barcode && !barcodeMatch ? "barcode mismatch" : "",
+      !barcodeMatch && (!row.brand || !target.brand) ? "brand missing" : "",
+      !barcodeMatch && (!pack(row) || !pack(target)) ? "pack size missing" : ""
     ].filter(Boolean);
     if (mismatch.length) {
       setNotice("Cannot approve this match: " + mismatch.join(", ") + ". Different product identities must remain separate.");
