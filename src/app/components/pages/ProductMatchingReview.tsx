@@ -118,9 +118,9 @@ export default function ProductMatchingReview() {
     const mismatch = [
       row.brand && target.brand && !same(row.brand, target.brand) ? "brand mismatch" : "",
       pack(row) && pack(target) && pack(row) !== pack(target) ? "pack-size mismatch" : "",
-      row.unit && target.unit && !same(row.unit, target.unit) ? "unit mismatch" : "",
-      variant(row) !== variant(target) ? "variant mismatch" : "",
-      norm(row.packaging_type) !== norm(target.packaging_type) ? "packaging type mismatch" : "",
+      !barcodeMatch && norm(row.unit) !== norm(target.unit) ? "unit missing or mismatch" : "",
+      barcodeMatch ? (variant(row) && variant(target) && variant(row) !== variant(target) ? "variant mismatch" : "") : (variant(row) !== variant(target) ? "variant missing or mismatch" : ""),
+      barcodeMatch ? (norm(row.packaging_type) && norm(target.packaging_type) && norm(row.packaging_type) !== norm(target.packaging_type) ? "packaging type mismatch" : "") : (norm(row.packaging_type) !== norm(target.packaging_type) ? "packaging type missing or mismatch" : ""),
       row.barcode && target.barcode && !barcodeMatch ? "barcode mismatch" : "",
       !barcodeMatch && (!row.brand || !target.brand) ? "brand missing" : "",
       !barcodeMatch && (!pack(row) || !pack(target)) ? "pack size missing" : ""
