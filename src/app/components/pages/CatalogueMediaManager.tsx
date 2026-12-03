@@ -5,7 +5,19 @@ import {supabase} from "../../../lib/supabase";
 type Master={id:string;name:string;brand:string|null;source_catalogue_id:string|null;barcode:string|null;weight:string|null;image_url:string|null;candidate_image_url?:string|null};
 type Media={id?:string;image_url:string;is_primary:boolean;source?:string};
 type Result={name:string;image:string;source:string;sourceUrl:string;license:string;barcode?:string;exactBarcode?:boolean};
-const validUrl=(s:string)=>/^https?:\/\//i.test(s.trim());
+const validUrl=(s:string)=>{
+ try{const parsed=new URL(s.trim());return parsed.protocol==="http:"||parsed.protocol==="https:";}
+ catch{return false;}
+};
+async function verifyImageUrl(url:string):Promise<void>{
+ await new Promise<void>((resolve,reject)=>{
+  const image=new Image();
+  const timeout=window.setTimeout(()=>{image.src="";reject(new Error("Image URL timed out. Use a direct, publicly accessible image URL."));},10000);
+  image.onload=()=>{window.clearTimeout(timeout);resolve();};
+  image.onerror=()=>{window.clearTimeout(timeout);reject(new Error("The selected URL did not load as an image. Use a direct JPG, PNG or WebP image URL."));};
+  image.src=url;
+ });
+}
 async function compress(file:File):Promise<Blob>{
  const bitmap=await createImageBitmap(file);
  try{const scale=Math.min(1,1400/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Could not prepare image.");ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Image conversion failed.")),"image/webp",.82));}finally{bitmap.close();}
@@ -103,6 +115,7 @@ export default function CatalogueMediaManager(){
    const current=media.map(x=>x.image_url).filter(validUrl);
    const manual=url.trim();
    if(manual&&!validUrl(manual))throw new Error("Enter a valid http or https image URL.");
+   if(manual)await verifyImageUrl(manual);
    const combined=[...(manual?[manual]:[]),...uploaded,...current].filter((v,i,a)=>a.indexOf(v)===i).slice(0,5);
    const primary=manual||combined[0]||null;
    const {data:existing,error:readError}=await supabase.from("universal_product_images").select("image_url").eq("universal_product_id",selected.id);
