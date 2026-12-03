@@ -23,7 +23,7 @@ const same = (a: unknown, b: unknown) => !!norm(a) && norm(a) === norm(b);
 const pack = (p: { pack_size?: string | null; weight?: string | null }) => norm(p.pack_size || p.weight);
 const variant = (p: { product_variant?: string | null }) => norm(p.product_variant);
 
-function candidateFor(row: VendorProduct, master: MasterProduct): Candidate | null {
+function candidateFor(row: VendorProduct, master: MasterProduct, aliasMatch = false): Candidate | null {
   const rowBarcode = String(row.barcode || "").replace(/\\D/g, "");
   const masterBarcode = String(master.barcode || "").replace(/\\D/g, "");
   if (rowBarcode && masterBarcode && rowBarcode !== masterBarcode) return null;
@@ -96,7 +96,7 @@ export default function ProductMatchingReview() {
     vendors.forEach(row => {
       const aliasTarget = aliasMap.get(norm(row.name));
       const aliasMaster = aliasTarget ? masters.find(master => master.id === aliasTarget) : undefined;
-      const aliasCandidate = aliasMaster ? candidateFor(row, aliasMaster) : null;
+      const aliasCandidate = aliasMaster ? candidateFor(row, aliasMaster, true) : null;
       const found = masters.map(master => candidateFor(row, master)).filter((x): x is Candidate => !!x);
       if (aliasCandidate && !found.some(item => item.product.id === aliasCandidate.product.id)) found.unshift({ ...aliasCandidate, reason: "Verified alias + compatible attributes" });
       result.set(row.id, found.sort((a, b) => Number(b.exact) - Number(a.exact)));
