@@ -3,6 +3,7 @@ import { Upload, Loader2, Search, Save, ArrowLeft, Image as ImageIcon, ExternalL
 import { supabase } from "../../../lib/supabase";
 import ProductCatalogue from "./ProductCatalogue";
 import ProductMatchingReview from "./ProductMatchingReview";
+import VendorCatalogueRequests from "./VendorCatalogueRequests";
 
 type ProductRow = {
   key: string; id?: string; name: string; brand: string; category_id: string;
@@ -80,7 +81,7 @@ export default function SmartCatalogueImport() {
   const [notice,setNotice]=useState("");
   const [busy,setBusy]=useState(false);
   const [categories,setCategories]=useState<Array<{id:string;name:string}>>([]);
-  const [catalogueView,setCatalogueView]=useState<"import"|"matching"|"master">("import");
+  const [catalogueView,setCatalogueView]=useState<"import"|"matching"|"requests"|"master">("import");
 
   const loadCategories=async()=>{
     const {data,error}=await supabase.from("product_categories").select("id,name").order("name");
@@ -250,11 +251,11 @@ export default function SmartCatalogueImport() {
 
   return <div className="w-full space-y-6">
     <div className="flex items-center justify-between gap-3 flex-wrap">
-      <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">{catalogueView==="import"?"Smart Product Import":catalogueView==="matching"?"Product Matching Review":"Master Product Catalogue"}</h1><p className="mt-1 text-sm text-slate-500">{catalogueView==="import"?"Import products from CSV or Excel, then add shared images. Aliases are generated automatically.":catalogueView==="matching"?"Review unlinked vendor listings and connect them to the correct shared master products.":"Search, edit and maintain existing shared products and their images."}</p></div>
+      <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">RivoCity Admin</p><h1 className="mt-1 text-2xl font-bold text-slate-900">{catalogueView==="import"?"Smart Product Import":catalogueView==="matching"?"Product Matching Review":catalogueView==="requests"?"Vendor Catalogue Requests":"Master Product Catalogue"}</h1><p className="mt-1 text-sm text-slate-500">{catalogueView==="import"?"Import products from CSV or Excel, then add shared images. Aliases are generated automatically.":catalogueView==="matching"?"Review unlinked vendor listings and connect them to the correct shared master products.":catalogueView==="requests"?"Review unmatched products submitted by vendors before they enter the shared catalogue.":"Search, edit and maintain existing shared products and their images."}</p></div>
       {stage!=="upload"&&<button onClick={()=>{setRows([]);setStage("upload");setError("");setNotice("");}} className="rounded-lg border px-3 py-2 text-sm flex items-center gap-2"><ArrowLeft size={15}/> New CSV</button>}
     </div>
-    <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1 text-sm"><button onClick={()=>setCatalogueView("import")} className={`rounded-md px-4 py-2 font-semibold ${catalogueView==="import"?"bg-emerald-600 text-white":"text-slate-600 hover:bg-slate-50"}`}>Import products</button><button onClick={()=>setCatalogueView("matching")} className={`rounded-md px-4 py-2 font-semibold ${catalogueView==="matching"?"bg-emerald-600 text-white":"text-slate-600 hover:bg-slate-50"}`}>Matching review</button><button onClick={()=>setCatalogueView("master")} className={`rounded-md px-4 py-2 font-semibold ${catalogueView==="master"?"bg-emerald-600 text-white":"text-slate-600 hover:bg-slate-50"}`}>Master products</button></div>
-    {catalogueView==="master"?<ProductCatalogue/>:catalogueView==="matching"?<ProductMatchingReview/>:<>
+    <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1 text-sm"><button onClick={()=>setCatalogueView("import")} className={`rounded-md px-4 py-2 font-semibold ${catalogueView==="import"?"bg-emerald-600 text-white":"text-slate-600 hover:bg-slate-50"}`}>Import products</button><button onClick={()=>setCatalogueView("matching")} className={`rounded-md px-4 py-2 font-semibold ${catalogueView==="matching"?"bg-emerald-600 text-white":"text-slate-600 hover:bg-slate-50"}`}>Matching review</button><button onClick={()=>setCatalogueView("requests")} className={`rounded-md px-4 py-2 font-semibold ${catalogueView==="requests"?"bg-emerald-600 text-white":"text-slate-600 hover:bg-slate-50"}`}>Vendor requests</button><button onClick={()=>setCatalogueView("master")} className={`rounded-md px-4 py-2 font-semibold ${catalogueView==="master"?"bg-emerald-600 text-white":"text-slate-600 hover:bg-slate-50"}`}>Master products</button></div>
+    {catalogueView==="master"?<ProductCatalogue/>:catalogueView==="matching"?<ProductMatchingReview/>:catalogueView==="requests"?<VendorCatalogueRequests/>:<>
     {error&&<div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
     {notice&&<div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
     {busy&&<div className="rounded-xl border bg-white p-5 flex items-center gap-3 text-sm text-slate-600"><Loader2 className="animate-spin text-emerald-600"/> Processing CSV catalogueΓÇª</div>}
