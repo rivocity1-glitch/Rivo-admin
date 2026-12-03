@@ -5,12 +5,12 @@ import { supabase } from "../../../lib/supabase";
 type Category = { id: string; name: string };
 type MasterProduct = {
   id: string; name: string; brand: string | null; barcode: string | null;
-  category_id: string | null; pack_size: string | null; product_variant: string | null;
+  category_id: string | null; pack_size: string | null; product_variant: string | null; packaging_type: string | null;
   unit: string | null; weight: string | null; manufacturer: string | null;
   description: string | null; image_url: string | null; status: string | null;
 };
 type Form = Omit<MasterProduct, "id">;
-const emptyForm: Form = { name:"", brand:"", barcode:"", category_id:"", pack_size:"", product_variant:"", unit:"", weight:"", manufacturer:"", description:"", image_url:"", status:"active" };
+const emptyForm: Form = { name:"", brand:"", barcode:"", category_id:"", pack_size:"", product_variant:"", packaging_type:"", unit:"", weight:"", manufacturer:"", description:"", image_url:"", status:"active" };
 const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100";
 
 export default function ProductCatalogue() {
@@ -38,7 +38,7 @@ export default function ProductCatalogue() {
     setLoading(true); setError("");
     try {
       let request = supabase.from("universal_products")
-        .select("id,name,brand,barcode,category_id,pack_size,product_variant,unit,weight,manufacturer,description,image_url,status",{count:"exact"})
+        .select("id,name,brand,barcode,category_id,pack_size,product_variant,packaging_type,unit,weight,manufacturer,description,image_url,status",{count:"exact"})
         .order("name").range(page*pageSize,(page+1)*pageSize-1);
       if(query.trim()) request = request.or(`name.ilike.%${query.trim()}%,brand.ilike.%${query.trim()}%,barcode.ilike.%${query.trim()}%`);
       if(categoryFilter) request = request.eq("category_id",categoryFilter);
@@ -72,7 +72,7 @@ export default function ProductCatalogue() {
       const payload = {
         name:form.name.trim(), brand:form.brand?.trim()||null, barcode:form.barcode?.trim()||null,
         category_id:form.category_id||null, pack_size:form.pack_size?.trim()||null,
-        product_variant:form.product_variant?.trim()||null, unit:form.unit?.trim()||null,
+        product_variant:form.product_variant?.trim()||null, packaging_type:form.packaging_type?.trim()||null, unit:form.unit?.trim()||null,
         weight:form.weight?.trim()||form.pack_size?.trim()||null,
         manufacturer:form.manufacturer?.trim()||null, description:form.description?.trim()||null,
         image_url:form.image_url?.trim()||null, status:form.status||"active",
@@ -168,7 +168,7 @@ export default function ProductCatalogue() {
     setBulkOpen(false);setNotice(`Updated ${data?.length??selected.length} selected master product(s).`);setBulk({brand:"",category_id:"",manufacturer:"",unit:"",status:"",image_url:""});await load();
   };
 
-  const imageSearch = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent([form.name,form.brand,form.pack_size,form.product_variant,"product packaging"].filter(Boolean).join(" "))}`;
+  const imageSearch = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent([form.name,form.brand,form.pack_size,form.product_variant,form.packaging_type,"product packaging"].filter(Boolean).join(" "))}`;
   const categoryName=(id:string|null)=>categories.find(c=>c.id===id)?.name||"ΓÇö";
 
   return <div className="space-y-5">
@@ -187,15 +187,15 @@ export default function ProductCatalogue() {
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       <div className="flex items-center justify-between border-b px-4 py-3 text-xs text-slate-500"><span>{total.toLocaleString()} master products</span><span>Page {page+1} ┬╖ {pageSize} per page</span></div>
       {loading?<div className="p-10 text-center text-sm text-slate-500">Loading productsΓÇª</div>:products.length===0?<div className="p-10 text-center text-sm text-slate-500">No products found.</div>:
-      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3"><button onClick={()=>void selectAllMatching()} title="Select every product matching the current filters"><CheckSquare size={17}/><span className="sr-only">Select all matching products</span></button></th><th className="p-3">Product</th><th className="p-3">Brand</th><th className="p-3">Category</th><th className="p-3">Pack / variant</th><th className="p-3">Barcode</th><th className="p-3">Image</th><th className="p-3">Actions</th></tr></thead><tbody className="divide-y">
-      {products.map(p=><tr key={p.id} className="hover:bg-slate-50"><td className="p-3"><input type="checkbox" checked={selected.includes(p.id)} onChange={()=>toggleSelected(p.id)}/></td><td className="p-3 font-medium text-slate-800">{p.name}</td><td className="p-3">{p.brand||"ΓÇö"}</td><td className="p-3">{categoryName(p.category_id)}</td><td className="p-3">{[p.pack_size||p.weight,p.product_variant,p.unit].filter(Boolean).join(" ┬╖ ")||"ΓÇö"}</td><td className="p-3">{p.barcode||"ΓÇö"}</td><td className="p-3">{p.image_url?<img src={p.image_url} alt="" className="h-10 w-10 rounded border object-contain"/>:<span className="inline-flex items-center gap-1 text-xs text-amber-700"><ImageIcon size={14}/> Missing</span>}</td><td className="p-3"><div className="flex gap-2"><button onClick={()=>startEdit(p)} className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-slate-100"><Pencil size={13}/> Edit</button><button onClick={()=>void deleteProducts([p.id])} className="rounded-md border border-red-200 px-2 py-1.5 text-red-600 hover:bg-red-50" title="Delete product"><Trash2 size={14}/></button></div></td></tr>)}
+      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3"><button onClick={()=>void selectAllMatching()} title="Select every product matching the current filters"><CheckSquare size={17}/><span className="sr-only">Select all matching products</span></button></th><th className="p-3">Product</th><th className="p-3">Brand</th><th className="p-3">Category</th><th className="p-3">Pack / packaging / variant</th><th className="p-3">Barcode</th><th className="p-3">Image</th><th className="p-3">Actions</th></tr></thead><tbody className="divide-y">
+      {products.map(p=><tr key={p.id} className="hover:bg-slate-50"><td className="p-3"><input type="checkbox" checked={selected.includes(p.id)} onChange={()=>toggleSelected(p.id)}/></td><td className="p-3 font-medium text-slate-800">{p.name}</td><td className="p-3">{p.brand||"ΓÇö"}</td><td className="p-3">{categoryName(p.category_id)}</td><td className="p-3">{[p.pack_size||p.weight,p.packaging_type,p.product_variant,p.unit].filter(Boolean).join(" ┬╖ ")||"ΓÇö"}</td><td className="p-3">{p.barcode||"ΓÇö"}</td><td className="p-3">{p.image_url?<img src={p.image_url} alt="" className="h-10 w-10 rounded border object-contain"/>:<span className="inline-flex items-center gap-1 text-xs text-amber-700"><ImageIcon size={14}/> Missing</span>}</td><td className="p-3"><div className="flex gap-2"><button onClick={()=>startEdit(p)} className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-slate-100"><Pencil size={13}/> Edit</button><button onClick={()=>void deleteProducts([p.id])} className="rounded-md border border-red-200 px-2 py-1.5 text-red-600 hover:bg-red-50" title="Delete product"><Trash2 size={14}/></button></div></td></tr>)}
       </tbody></table></div>}
       <div className="flex justify-between border-t p-3"><button disabled={page===0} onClick={()=>setPage(p=>Math.max(0,p-1))} className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-40">Previous</button><button disabled={(page+1)*pageSize>=total} onClick={()=>setPage(p=>p+1)} className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-40">Next</button></div>
     </div>
     {modalOpen&&<div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 p-4" onMouseDown={e=>{if(e.target===e.currentTarget)closeModal();}}><div className="mx-auto my-8 max-w-3xl rounded-2xl bg-white shadow-xl">
       <div className="flex items-center justify-between border-b p-5"><div><h2 className="text-lg font-bold">{editingIdRef.current?"Edit master product":"Add master product"}</h2><p className="text-xs text-slate-500">Changes apply to the shared catalogue, not vendor-owned image overrides.</p></div><button onClick={closeModal} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Close product editor"><X size={18}/></button></div>
       <div className="grid gap-4 p-5 sm:grid-cols-2">
-        {([[ "name","Product name"],["brand","Brand"],["pack_size","Pack size"],["product_variant","Variant"],["unit","Unit"],["weight","Weight"],["barcode","Barcode"],["manufacturer","Manufacturer"]] as [keyof Form,string][]).map(([key,label])=><label key={key} className="space-y-1 text-xs font-semibold text-slate-600">{label}<input value={String(form[key]||"")} onChange={e=>setField(key,e.target.value)} className={inputClass}/></label>)}
+        {([[ "name","Product name"],["brand","Brand"],["pack_size","Pack size"],["packaging_type","Packaging type"],["product_variant","Product variant"],["unit","Unit"],["weight","Weight"],["barcode","Barcode"],["manufacturer","Manufacturer"]] as [keyof Form,string][]).map(([key,label])=><label key={key} className="space-y-1 text-xs font-semibold text-slate-600">{label}<input value={String(form[key]||"")} onChange={e=>setField(key,e.target.value)} className={inputClass}/></label>)}
         <label className="space-y-1 text-xs font-semibold text-slate-600">Category<select value={form.category_id||""} onChange={e=>setField("category_id",e.target.value)} className={inputClass}><option value="">Uncategorised</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="space-y-1 text-xs font-semibold text-slate-600">Status<select value={form.status||"active"} onChange={e=>setField("status",e.target.value)} className={inputClass}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
         <label className="space-y-1 text-xs font-semibold text-slate-600 sm:col-span-2">Description<textarea value={form.description||""} onChange={e=>setField("description",e.target.value)} className={inputClass} rows={2}/></label>
