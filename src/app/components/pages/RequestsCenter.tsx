@@ -116,8 +116,9 @@ type SortOrder = 'desc' | 'asc';
 const FREE_FALLBACK_PLAN: SubscriptionPlan = {
   plan_name: 'free',
   commission_percent: 5,
-  monthly_settlement_request_limit: 3,
-  max_profile_banners: 3,
+  // -1 represents an unlimited allowance across subscription tiers.
+  monthly_settlement_request_limit: -1,
+  max_profile_banners: -1,
   monthly_price: 0,
   is_active: true,
 };
