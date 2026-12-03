@@ -198,6 +198,10 @@ export function Notifications() {
       const { data, error } = await supabase
         .from("notifications")
         .select("*")
+        // Keep the notification ledger focused on messages sent to users or received by admins.
+        // Subscription workflow alerts belong in Request Center, not this page.
+        .or("type.is.null,type.neq.subscription")
+        .is("deleted_at", null)
         .order("created_at", { ascending: false })
         .limit(100);
 

@@ -189,8 +189,13 @@ export default function RequestsCenter() {
       } = await supabase
         .from('notifications')
         .select(
-          'id, title, message, type, is_read, created_at, recipient_id'
+          'id, title, message, type, is_read, created_at, recipient_id, recipient_type'
         )
+        // Request Center only receives internal admin-facing workflow
+        // notifications. Vendor/customer/rider notifications belong in
+        // their own notification inboxes, not the admin request queue.
+        .eq('recipient_type', 'admin')
+        .in('type', ['subscription', 'settlement', 'vendor_registration'])
         .order('created_at', {
           ascending: false,
         });
@@ -777,12 +782,13 @@ export default function RequestsCenter() {
         .from('notifications')
         .insert([
           {
-            recipient_id:
-              vendorId,
+            recipient_id: vendorId,
+            recipient_type: 'vendor',
             title,
             message,
             type: 'subscription',
             is_read: false,
+            deleted_at: null,
           },
         ]);
 
