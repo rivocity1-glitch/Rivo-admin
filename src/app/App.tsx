@@ -37,6 +37,7 @@ import { Settings } from "./components/pages/Settings";
 import { supabase } from "../lib/supabase";
 import RequestsCenter from "./components/pages/RequestsCenter";
 import SmartCatalogueImport from "./components/pages/SmartCatalogueImport";
+// Product matching and vendor catalogue request workflows are routed inside SmartCatalogueImport.
 
 import { NotificationService } from "../services/notificationService";
 import { BrowserNotification } from "../services/browserNotification";
