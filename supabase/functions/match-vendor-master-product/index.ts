@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -17,15 +18,15 @@ function json(body: unknown, status = 200) {
 }
 function norm(value: unknown): string {
   return String(value ?? "").normalize("NFKD").toLowerCase()
-    .replace(/(\\d+(?:\\.\\d+)?)\\s*(millilit(?:er|re)s?|ml)\\b/g, "$1ml")
-    .replace(/(\\d+(?:\\.\\d+)?)\\s*(lit(?:er|re)s?|ltr|l)\\b/g, (_, n) => `${Number(n) * 1000}ml`)
-    .replace(/(\\d+(?:\\.\\d+)?)\\s*(kilograms?|kgs?|kg)\\b/g, (_, n) => `${Number(n) * 1000}g`)
-    .replace(/(\\d+(?:\\.\\d+)?)\\s*(grams?|gms?|gm|g)\\b/g, "$1g")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+    .replace(/(\d+(?:\.\d+)?)\s*(millilit(?:er|re)s?|ml)\b/g, "$1ml")
+    .replace(/(\d+(?:\.\d+)?)\s*(lit(?:er|re)s?|ltr|l)\b/g, (_, n) => `${Number(n) * 1000}ml`)
+    .replace(/(\d+(?:\.\d+)?)\s*(kilograms?|kgs?|kg)\b/g, (_, n) => `${Number(n) * 1000}g`)
+    .replace(/(\d+(?:\.\d+)?)\s*(grams?|gms?|gm|g)\b/g, "$1g")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 function packNorm(value: unknown): string {
-  const raw = String(value ?? "").trim().toLowerCase().replace(/\\s+/g, "");
-  const match = raw.match(/^([0-9]+(?:\\.[0-9]+)?)(ml|milliliter|milliliters|millilitre|millilitres|l|ltr|liter|litre|g|gm|gms|gram|grams|kg|kgs|kilogram|kilograms)$/);
+  const raw = String(value ?? "").trim().toLowerCase().replace(/\s+/g, "");
+  const match = raw.match(/^([0-9]+(?:\.[0-9]+)?)(ml|milliliter|milliliters|millilitre|millilitres|l|ltr|liter|litre|g|gm|gms|gram|grams|kg|kgs|kilogram|kilograms)$/);
   if (!match) return raw;
   let amount = Number(match[1]);
   let unit = match[2];
@@ -38,7 +39,7 @@ function same(a: unknown, b: unknown): boolean {
   return !!norm(a) && norm(a) === norm(b);
 }
 function cleanImage(value: unknown): string | null {
-  return typeof value === "string" && /^https?:\\/\\//i.test(value.trim()) ? value.trim() : null;
+  return typeof value === "string" && /^https?:\/\//i.test(value.trim()) ? value.trim() : null;
 }
 
 Deno.serve(async (req: Request) => {
@@ -47,7 +48,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const authorization = req.headers.get("Authorization") || "";
-    const token = authorization.replace(/^Bearer\\s+/i, "").trim();
+    const token = authorization.replace(/^Bearer\s+/i, "").trim();
     if (!token) return json({ error: "Authentication required" }, 401);
     const { data: auth, error: authError } = await authClient.auth.getUser(token);
     if (authError || !auth.user) return json({ error: "Invalid or expired session" }, 401);
@@ -62,7 +63,7 @@ Deno.serve(async (req: Request) => {
     const packSize = String(body?.pack_size ?? body?.weight ?? "").trim();
     const unit = String(body?.unit ?? "").trim();
     const packagingType = String(body?.packaging_type ?? body?.product_variant ?? "").trim();
-    const barcode = String(body?.barcode ?? "").replace(/\\s+/g, "");
+    const barcode = String(body?.barcode ?? "").replace(/\s+/g, "");
     if (name.length < 3) return json({ status: "unmatched", candidates: [], reason: "Enter a longer product name." });
     if (!brand || !packSize || !unit || !packagingType) {
       return json({ status: "review", candidates: [], reason: "Add brand, pack size, unit and packaging type to verify an exact SKU." });
@@ -96,7 +97,7 @@ Deno.serve(async (req: Request) => {
       const packMatch = packNorm(packSize) === packNorm(masterPack);
       const unitMatch = same(unit, m.unit);
       const packagingMatch = same(packagingType, m.packaging_type || m.product_variant);
-      const barcodeMatch = !!barcode && !!m.barcode && barcode === String(m.barcode).replace(/\\s+/g, "");
+      const barcodeMatch = !!barcode && !!m.barcode && barcode === String(m.barcode).replace(/\s+/g, "");
       const exact = barcodeMatch || (nameMatch && brandMatch && packMatch && unitMatch && packagingMatch);
       const score = [nameMatch, brandMatch, packMatch, unitMatch, packagingMatch].filter(Boolean).length;
       return {
