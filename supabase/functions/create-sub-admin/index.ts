@@ -24,7 +24,7 @@ const allowedActions = ["view","create","edit","delete","approve"];
 const json = (body: Record<string, unknown>, status = 200) => new Response(JSON.stringify(body), { status, headers: corsHeaders });
 
 function randomPassword() {
-  const bytes = crypto.getRandomValues(new Uint8Array(36));
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("") + "aA1!";
 }
 
