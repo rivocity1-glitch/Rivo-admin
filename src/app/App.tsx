@@ -295,6 +295,17 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    if (!session) return;
+
+    if (currentTab !== "settings" && !canViewAdminModule(session, currentTab)) {
+      setCurrentTab("dashboard");
+    }
+    if (currentTab === "settings" && session.role !== "super_admin") {
+      setCurrentTab("dashboard");
+    }
+  }, [currentTab, session]);
+
   if (isInitializing) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC]">
@@ -395,14 +406,7 @@ export default function App() {
     },
   ].filter((item) => item.id === "settings" ? session.role === "super_admin" : canViewAdminModule(session, item.id));
 
-  useEffect(() => {
-    if (currentTab !== "settings" && !canViewAdminModule(session, currentTab)) {
-      setCurrentTab("dashboard");
-    }
-    if (currentTab === "settings" && session.role !== "super_admin") {
-      setCurrentTab("dashboard");
-    }
-  }, [currentTab, session]);
+
 
   return (
     <div className="flex bg-[#F8FAFC] min-h-screen w-full font-sans antialiased text-[#0F172A]">
