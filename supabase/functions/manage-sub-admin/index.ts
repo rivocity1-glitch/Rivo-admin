@@ -61,6 +61,7 @@ Deno.serve(async (req) => {
 
     if (operation === "status") {
       const active = Boolean(body.is_active);
+      if (active && !target.auth_user_id) return json({ error: "This Sub Admin has no linked Supabase Auth account. Delete the stale profile and recreate the account." }, 409);
       const { error } = await db.from("admin_users").update({ is_active: active, updated_at: new Date().toISOString() }).eq("id", id);
       if (error) throw error;
       await syncCloudflare(target.email, active);
@@ -102,8 +103,14 @@ Deno.serve(async (req) => {
       if (profileError) throw profileError;
       if (count === 0) throw new Error("Admin profile was not deleted; the Auth account was left untouched.");
       if (target.auth_user_id) {
-        const { error } = await db.auth.admin.deleteUser(target.auth_user_id);
-        if (error) throw new Error(`Admin profile was deleted and portal access revoked, but Supabase Auth deletion failed: ${error.message}`);
+        const { data: authUser, error: lookupError } = await db.auth.admin.getUserById(target.auth_user_id);
+        if (lookupError && !/not found|user not found/i.test(lookupError.message)) {
+          throw new Error(`Admin profile was deleted and portal access revoked, but Auth lookup failed: ${lookupError.message}`);
+        }
+        if (authUser?.user) {
+          const { error } = await db.auth.admin.deleteUser(target.auth_user_id);
+          if (error) throw new Error(`Admin profile was deleted and portal access revoked, but Supabase Auth deletion failed: ${error.message}`);
+        }
       }
       return json({ success: true, message: "Sub Admin profile, permissions and Supabase Auth account deleted; Cloudflare access revoked." });
     }
