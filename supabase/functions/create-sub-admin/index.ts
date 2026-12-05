@@ -13,20 +13,12 @@ const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const cfToken = Deno.env.get("CLOUDFLARE_API_TOKEN");
 const cfAccountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
 const cfPolicyId = Deno.env.get("CLOUDFLARE_ACCESS_POLICY_ID");
-const brevoKey = Deno.env.get("BREVO_API_KEY");
-const brevoSender = Deno.env.get("BREVO_SENDER");
-const appUrl = (Deno.env.get("ADMIN_APP_URL") || "https://admin.rivocity.com").replace(/\/$/, "");
 
 const authClient = createClient(supabaseUrl, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
 const adminClient = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 const allowedModules = ["dashboard","vendors","riders","pickers","customers","orders","settlements","refunds","support","feedback","sos","requests","subscriptions","notifications","analytics","product-import"];
 const allowedActions = ["view","create","edit","delete","approve"];
 const json = (body: Record<string, unknown>, status = 200) => new Response(JSON.stringify(body), { status, headers: corsHeaders });
-
-function randomPassword() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("") + "aA1!";
-}
 
 async function syncCloudflareAccess(email: string) {
   if (!cfToken || !cfAccountId || !cfPolicyId) throw new Error("Cloudflare Access is not configured. Add its three secrets to Supabase Edge Function secrets.");
@@ -57,45 +49,6 @@ async function syncCloudflareAccess(email: string) {
   if (!put.ok || !updated.success) throw new Error("Could not grant Cloudflare Access to this Sub Admin.");
 }
 
-async function sendSetupEmail(to: string, fullName: string, actionLink: string) {
-  if (!brevoKey || !brevoSender) throw new Error("Brevo email is not configured. Set BREVO_API_KEY and BREVO_SENDER in Supabase Edge Function secrets.");
-  const safeName = fullName.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-  const safeLink = actionLink.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "api-key": brevoKey },
-    body: JSON.stringify({
-      sender: { email: brevoSender, name: "Rivo City" },
-      to: [{ email: to, name: fullName }],
-      subject: "Set up your RivoCity Admin account",
-      htmlContent: `
-        <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:32px;color:#0f172a;border:1px solid #e2e8f0;border-radius:14px">
-          <div style="font-size:24px;font-weight:700;color:#16a34a">RivoCity Admin</div>
-          <h2>Set up your administrator account</h2>
-          <p>Hello ${safeName},</p>
-          <p>You have been invited to access the RivoCity Admin Panel. Use the secure button below to create your own password.</p>
-          <p style="margin:28px 0"><a href="${safeLink}" style="background:#16a34a;color:#fff;text-decoration:none;padding:13px 22px;border-radius:8px;font-weight:700">Set my password</a></p>
-          <p>This is a single-use secure link. Do not forward it. If you did not expect this invitation, you can ignore this email.</p>
-          <p style="font-size:12px;color:#64748b">RivoCity Admin Team</p>
-        </div>`,
-    }),
-  });
-  const body = await response.text();
-  if (!response.ok) throw new Error(`Brevo rejected the invitation email (${response.status}): ${body.slice(0, 500)}`);
-}
-
-async function issueSetupLink(email: string, fullName: string) {
-  const { data, error } = await adminClient.auth.admin.generateLink({
-    type: "recovery",
-    email,
-    options: { redirectTo: `${appUrl}/?flow=admin-invite` },
-  });
-  if (error) throw new Error(`Could not generate password setup link: ${error.message}`);
-  const actionLink = data?.properties?.action_link;
-  if (!actionLink) throw new Error("Supabase did not return a password setup link.");
-  await sendSetupEmail(email, fullName, actionLink);
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Only POST requests are allowed." }, 405);
@@ -118,9 +71,11 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const fullName = String(body.full_name ?? "").trim();
     const email = String(body.email ?? "").trim().toLowerCase();
+    const password = String(body.password ?? "");
     const permissions = Array.isArray(body.permissions) ? body.permissions : [];
     if (fullName.length < 2 || fullName.length > 100) return json({ error: "Full name must be between 2 and 100 characters." }, 400);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
+    if (password.length < 8 || password.length > 72) return json({ error: "Password must be between 8 and 72 characters." }, 400);
     if (!permissions.length || permissions.some((grant: any) =>
       !grant || typeof grant.module !== "string" || !allowedModules.includes(grant.module) ||
       !Array.isArray(grant.actions) || !grant.actions.length ||
@@ -131,7 +86,7 @@ Deno.serve(async (req: Request) => {
       [...new Set(grant.actions as string[])].map((action: string) => ({ module: grant.module, action }))
     );
 
-    // Existing Sub Admins are treated as an invitation resend/update, not as duplicate accounts.
+    // Existing Sub Admins are updated in place, including their permanent password.
     const { data: existing, error: existingError } = await adminClient.from("admin_users")
       .select("id,auth_user_id,role,is_active").eq("email", email).maybeSingle();
     if (existingError) throw existingError;
@@ -151,10 +106,12 @@ Deno.serve(async (req: Request) => {
       const grants = normalizedPermissions.map((grant: any) => ({ admin_user_id: adminId, ...grant }));
       const { error: grantError } = await adminClient.from("admin_user_permissions").insert(grants);
       if (grantError) throw grantError;
+      const { error: passwordError } = await adminClient.auth.admin.updateUserById(existing.auth_user_id, { password });
+      if (passwordError) throw passwordError;
     } else {
       const { data: created, error: createError } = await adminClient.auth.admin.createUser({
-        email, password: randomPassword(), email_confirm: true,
-        user_metadata: { full_name: fullName, account_type: "sub_admin", invitation_pending: true },
+        email, password, email_confirm: true,
+        user_metadata: { full_name: fullName, account_type: "sub_admin" },
       });
       if (createError) throw createError;
       if (!created.user) throw new Error("Supabase Auth did not return the created user.");
@@ -174,7 +131,6 @@ Deno.serve(async (req: Request) => {
     }
 
     await syncCloudflareAccess(email);
-    await issueSetupLink(email, fullName);
 
     const { data: adminResult, error: resultError } = await adminClient.from("admin_users")
       .select("id,auth_user_id,full_name,email,role,is_active,created_at").eq("id", adminId).single();
@@ -182,8 +138,8 @@ Deno.serve(async (req: Request) => {
 
     return json({
       success: true,
-      resent: Boolean(existing),
-      message: existing ? "Existing Sub Admin updated; a fresh password setup email was sent." : "Sub Admin created; password setup email sent.",
+      updated: Boolean(existing),
+      message: existing ? "Existing Sub Admin updated with the supplied permanent password." : "Sub Admin created with the supplied permanent password.",
       admin: adminResult,
     }, existing ? 200 : 201);
   } catch (error) {
