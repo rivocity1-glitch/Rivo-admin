@@ -23,7 +23,6 @@ import { Vendors } from "./components/pages/Vendors";
 import { Riders } from "./components/pages/Riders";
 import { Pickers } from "./components/pages/Pickers";
 import { Login } from "./components/pages/Login";
-import { AdminInviteSetup } from "./components/pages/AdminInviteSetup";
 import { Customers } from "./components/pages/Customers";
 import { Orders } from "./components/pages/Orders";
 import { Settlements } from "./components/pages/Settlements";
@@ -306,14 +305,6 @@ export default function App() {
       setCurrentTab("dashboard");
     }
   }, [currentTab, session]);
-
-  const isAdminInviteFlow =
-    new URLSearchParams(window.location.search).get("flow") === "admin-invite" ||
-    window.location.hash.includes("type=recovery");
-
-  if (isAdminInviteFlow) {
-    return <AdminInviteSetup />;
-  }
 
   if (isInitializing) {
     return (
