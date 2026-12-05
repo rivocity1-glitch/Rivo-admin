@@ -292,7 +292,7 @@ export function Settings() {
 
  async function handleCreateAdminNodePlaceholder() {
  if (!newAdmin.full_name.trim() || !newAdmin.email.trim()) { triggerToast("Full name and email are required.", "error"); return; }
- if (newAdmin.password.length < 12) { triggerToast("Initial password must be at least 12 characters.", "error"); return; }
+ if (newAdmin.password.length < 8) { triggerToast("Initial password must be at least 8 characters.", "error"); return; }
  if (!newAdmin.permissions.length || newAdmin.permissions.some(p => !p.actions.length)) { triggerToast("Choose at least one action for each selected module.", "error"); return; }
  try {
  setIsSaving(true);
@@ -764,7 +764,7 @@ export function Settings() {
  </div>
  <Input label="Full Name" placeholder="Full name" value={newAdmin.full_name} onChange={(e) => setNewAdmin(p => ({ ...p, full_name: e.target.value }))} />
  <Input label="Email Address" type="email" placeholder="name@company.com" value={newAdmin.email} onChange={(e) => setNewAdmin(p => ({ ...p, email: e.target.value }))} />
- <Input label="Initial Password (minimum 12 characters)" type="password" value={newAdmin.password} onChange={(e) => setNewAdmin(p => ({ ...p, password: e.target.value }))} />
+ <Input label="Initial Password (minimum 8 characters)" type="password" value={newAdmin.password} onChange={(e) => setNewAdmin(p => ({ ...p, password: e.target.value }))} />
  <div>
  <p className="text-xs font-semibold text-slate-700 mb-2">Module access</p>
  <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto border border-slate-200 rounded-lg p-3">
