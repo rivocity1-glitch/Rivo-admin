@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Lock, Mail, RefreshCcw } from "lucide-react";
 // 🟢 FIXED: Corrected relative path to match Admin Panel file architecture (src/lib/supabase.ts)
 import { supabase } from "../../../lib/supabase";
+import { getAdminAccess } from "../../../lib/adminAccess";
 
 export function Login() {
   const [email, setEmail] = useState("");
@@ -35,24 +36,9 @@ export function Login() {
       }
 
       // 2. Query the admin_users table to fetch user metadata and authorization permissions
-      const { data: adminData, error: dbError } = await supabase
-        .from("admin_users")
-        .select("*")
-        .eq("auth_user_id", authData.user.id)
-        .single();
+      const adminData = await getAdminAccess(authData.user.id);
 
-      if (dbError || !adminData) {
-        throw new Error("Admin access configuration record not found.");
-      }
-
-      // 3. Verify user has the required privileges
-      if (adminData.role !== "super_admin") {
-        // Log the user back out immediately to prevent dangling valid sessions
-        await supabase.auth.signOut();
-        throw new Error("Access denied. Authorized administrator clearance required.");
-      }
-      
-      // 4. Cache authorization snapshot and refresh application frame
+      // Cache the database-backed administrator access snapshot.
       localStorage.setItem("rivo_admin_session", JSON.stringify(adminData));
       window.location.assign("/");
     } catch (err: any) {

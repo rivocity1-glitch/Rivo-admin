@@ -35,6 +35,7 @@ import { Notifications } from "./components/pages/Notifications";
 import { Analytics } from "./components/pages/Analytics";
 import { Settings } from "./components/pages/Settings";
 import { supabase } from "../lib/supabase";
+import { canViewAdminModule, getAdminAccess } from "../lib/adminAccess";
 import RequestsCenter from "./components/pages/RequestsCenter";
 import SmartCatalogueImport from "./components/pages/SmartCatalogueImport";
 // Product matching and vendor catalogue request workflows are routed inside SmartCatalogueImport.
@@ -226,18 +227,7 @@ export default function App() {
           return;
         }
 
-        const { data: adminData, error: adminError } = await supabase
-          .from("admin_users")
-          .select("*")
-          .eq("auth_user_id", user.id)
-          .single();
-
-        if (adminError || !adminData || adminData.role !== "super_admin") {
-          await supabase.auth.signOut();
-          localStorage.removeItem("rivo_admin_session");
-          if (mounted) setSession(null);
-          return;
-        }
+        const adminData = await getAdminAccess(user.id);
 
         localStorage.setItem("rivo_admin_session", JSON.stringify(adminData));
         if (mounted) setSession(adminData);
@@ -304,6 +294,17 @@ export default function App() {
       setSession(null);
     }
   }
+
+  useEffect(() => {
+    if (!session) return;
+
+    if (currentTab !== "settings" && !canViewAdminModule(session, currentTab)) {
+      setCurrentTab("dashboard");
+    }
+    if (currentTab === "settings" && session.role !== "super_admin") {
+      setCurrentTab("dashboard");
+    }
+  }, [currentTab, session]);
 
   if (isInitializing) {
     return (
@@ -403,7 +404,9 @@ export default function App() {
       label: "Settings",
       icon: <SettingsIcon className="w-4 h-4" />,
     },
-  ];
+  ].filter((item) => item.id === "settings" ? session.role === "super_admin" : canViewAdminModule(session, item.id));
+
+
 
   return (
     <div className="flex bg-[#F8FAFC] min-h-screen w-full font-sans antialiased text-[#0F172A]">

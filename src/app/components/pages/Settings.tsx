@@ -112,7 +112,7 @@ export function Settings() {
  const [toast, setToast] = useState<ToastMessage | null>(null);
 
  const [adminsList, setAdminsList] = useState<any[]>([]);
- const [newAdmin, setNewAdmin] = useState({ full_name: "", email: "", role: "Operations" });
+ const [newAdmin, setNewAdmin] = useState({ full_name: "", email: "", permissions: [] as string[] });
  const [editingAdmin, setEditingAdmin] = useState<any>(null);
  const [adminToDelete, setAdminToDelete] = useState<any>(null);
  const [currentAdminProfile, setCurrentAdminProfile] = useState<any>(null);
@@ -279,9 +279,27 @@ export function Settings() {
  }
  }
 
- // PLACEHOLDER: Auth user creation is handled securely via backend environment.
  async function handleCreateAdminNodePlaceholder() {
- triggerToast("Backend authorization endpoint required.", "error");
+ if (!newAdmin.full_name.trim() || !newAdmin.email.trim()) {
+ triggerToast("Full name and email are required.", "error"); return;
+ }
+ if (newAdmin.permissions.length === 0) {
+ triggerToast("Select at least one module permission.", "error"); return;
+ }
+ try {
+ setIsSaving(true);
+ const { data, error } = await supabase.functions.invoke("create-sub-admin", {
+ body: { full_name: newAdmin.full_name.trim(), email: newAdmin.email.trim().toLowerCase(), permissions: newAdmin.permissions },
+ });
+ if (error) throw error;
+ if (data?.error) throw new Error(data.error);
+ setAddUserOpen(false);
+ setNewAdmin({ full_name: "", email: "", permissions: [] });
+ await loadSettings();
+ triggerToast("Sub Admin created. Invitation email sent.");
+ } catch (err: any) {
+ triggerToast(err.message || "Failed to create Sub Admin.", "error");
+ } finally { setIsSaving(false); }
  }
 
  async function handleSaveEditAdmin() {
@@ -293,7 +311,7 @@ export function Settings() {
  setIsSaving(true);
  const { error } = await supabase
  .from("admin_users")
- .update({ full_name: editingAdmin.full_name, role: editingAdmin.role })
+ .update({ full_name: editingAdmin.full_name })
  .eq("id", editingAdmin.id);
 
  if (error) throw error;
@@ -632,11 +650,11 @@ export function Settings() {
  <td className="px-5 py-3.5 font-mono text-slate-500">{user.email}</td>
  <td className="px-5 py-3.5">
  <span className="px-2 py-0.5 rounded-md bg-slate-100 font-bold text-[10px] text-slate-700 border border-slate-200">
- {user.role}
+ {user.role === "sub_admin" ? "Sub Admin" : user.role}
  </span>
  </td>
  <td className="px-5 py-3.5">
- <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full bg-green-50 text-green-700">Active</span>
+ <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full ${user.is_active === false ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}>{user.is_active === false ? "Suspended" : "Active"}</span>
  </td>
  <td className="px-5 py-3.5 text-slate-500">
  {user.created_at ? new Date(user.created_at).toLocaleDateString() : "N/A"}
@@ -729,8 +747,8 @@ export function Settings() {
  <Modal
  open={addUserOpen}
  onClose={() => setAddUserOpen(false)}
- title="Create New Admin User"
- description="Configure dynamic mapping settings parameters."
+ title="Create Sub Admin"
+ description="Invite a team member and assign module access."
  size="sm"
  footer={
  <>
@@ -745,21 +763,29 @@ export function Settings() {
  >
  <div className="space-y-4 text-left">
  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700">
- Admin creation requires a secure backend endpoint or Supabase Edge Function.
+ An invitation email will be sent. The invited user sets their own password.
  </div>
- <Input label="Full Name" placeholder="John Doe" value={newAdmin.full_name} onChange={(e) => setNewAdmin(p => ({ ...p, full_name: e.target.value }))} className="" />
- <Input label="Email Address" placeholder="john@company.com" value={newAdmin.email} onChange={(e) => setNewAdmin(p => ({ ...p, email: e.target.value }))} className="" />
- <Select
- label="System Permissions Role"
- value={newAdmin.role}
- onChange={(v) => setNewAdmin(p => ({ ...p, role: v }))}
- options={[
- { value: "Super Admin", label: "Super Admin" },
- { value: "Support Lead", label: "Support Lead" },
- { value: "Operations", label: "Operations" }
- ]}
- className=""
- />
+ <Input label="Full Name" placeholder="Full name" value={newAdmin.full_name} onChange={(e) => setNewAdmin(p => ({ ...p, full_name: e.target.value }))} />
+ <Input label="Email Address" type="email" placeholder="name@company.com" value={newAdmin.email} onChange={(e) => setNewAdmin(p => ({ ...p, email: e.target.value }))} />
+ <div>
+ <p className="text-xs font-semibold text-slate-700 mb-2">Module access</p>
+ <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto border border-slate-200 rounded-lg p-3">
+ {[
+ ["dashboard","Dashboard"],["vendors","Vendors"],["riders","Riders"],["pickers","Pickers"],
+ ["customers","Customers"],["orders","Orders"],["settlements","Settlements"],["refunds","Refunds"],
+ ["support","Support"],["feedback","Feedback"],["sos","Emergency SOS"],["requests","Request Center"],
+ ["subscriptions","Subscriptions"],["notifications","Notifications"],["analytics","Analytics"],
+ ["product-import","Master Product Import"]
+ ].map(([value,label]) => (
+ <label key={value} className="flex items-center gap-2 text-xs text-slate-600">
+ <input type="checkbox" checked={newAdmin.permissions.includes(value)}
+ onChange={(e) => setNewAdmin(p => ({ ...p, permissions: e.target.checked ? [...p.permissions, value] : p.permissions.filter(item => item !== value) }))} />
+ {label}
+ </label>
+ ))}
+ </div>
+ <p className="text-[11px] text-slate-400 mt-2">Currently grants module visibility only; action-level permissions are not yet implemented.</p>
+ </div>
  </div>
  </Modal>
 
@@ -788,17 +814,7 @@ export function Settings() {
  <label className="text-xs font-semibold text-slate-500">Email Address (Read Only)</label>
  <Input value={editingAdmin.email} disabled className="bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed" />
  </div>
- <Select
- label="System Permissions Role"
- value={editingAdmin.role}
- onChange={(v) => setEditingAdmin((p: any) => ({ ...p, role: v }))}
- options={[
- { value: "Super Admin", label: "Super Admin" },
- { value: "Support Lead", label: "Support Lead" },
- { value: "Operations", label: "Operations" }
- ]}
- className=""
- />
+ <p className="text-xs text-slate-500">Role: {editingAdmin.role === "sub_admin" ? "Sub Admin" : editingAdmin.role}</p>
  </div>
  )}
  </Modal>
