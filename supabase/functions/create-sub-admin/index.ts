@@ -17,53 +17,44 @@ const cfPolicyId = Deno.env.get("CLOUDFLARE_ACCESS_POLICY_ID");
 const authClient = createClient(supabaseUrl, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
 const adminClient = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 const allowedModules = ["dashboard","vendors","riders","pickers","customers","orders","settlements","refunds","support","feedback","sos","requests","subscriptions","notifications","analytics","product-import"];
+const allowedActions = ["view","create","edit","delete","approve"];
 const json = (body: Record<string, unknown>, status = 200) => new Response(JSON.stringify(body), { status, headers: corsHeaders });
 
-async function addEmailToCloudflareAccess(email: string) {
-  if (!cfToken || !cfAccountId || !cfPolicyId) {
-    throw new Error("Cloudflare Access sync is not configured. Set CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_ACCESS_POLICY_ID in Supabase Edge Function secrets.");
-  }
+async function syncCloudflareAccess(email: string) {
+  if (!cfToken || !cfAccountId || !cfPolicyId) throw new Error("Cloudflare Access is not configured. Add its three secrets to Supabase Edge Function secrets.");
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/access/policies/${cfPolicyId}`;
   const headers = { Authorization: `Bearer ${cfToken}`, "Content-Type": "application/json" };
-  const getResponse = await fetch(endpoint, { headers });
-  const currentPayload = await getResponse.json();
-  if (!getResponse.ok || !currentPayload.success || !currentPayload.result) {
-    throw new Error(`Unable to read Cloudflare Access policy: ${JSON.stringify(currentPayload.errors ?? getResponse.status)}`);
+  const get = await fetch(endpoint, { headers });
+  const payload = await get.json();
+  if (!get.ok || !payload.success || payload.result?.name !== "RivoCity Admin Access" || payload.result?.decision !== "allow") {
+    throw new Error("Unable to verify the RivoCity Admin Access Cloudflare policy.");
   }
-  const current = currentPayload.result;
-  if (current.name !== "RivoCity Admin Access" || current.decision !== "allow") {
-    throw new Error("Cloudflare policy identity check failed; refusing to modify an unexpected policy.");
-  }
+  const current = payload.result;
   const include = Array.isArray(current.include) ? current.include : [];
   const alreadyAllowed = include.some((rule: any) =>
-    rule?.email?.email?.toLowerCase() === email || rule?.email_domain?.domain?.toLowerCase() === email.split("@")[1]
+    rule?.email?.email?.toLowerCase() === email ||
+    rule?.email_domain?.domain?.toLowerCase() === email.split("@")[1]
   );
-  if (alreadyAllowed) return { synced: true, alreadyAllowed: true };
-
-  const updatedInclude = [...include, { email: { email } }];
-  const updateResponse = await fetch(endpoint, {
-    method: "PUT",
-    headers,
+  if (alreadyAllowed) return;
+  const put = await fetch(endpoint, {
+    method: "PUT", headers,
     body: JSON.stringify({
-      name: current.name,
-      decision: current.decision,
-      include: updatedInclude,
-      exclude: current.exclude ?? [],
-      require: current.require ?? [],
+      name: current.name, decision: current.decision,
+      include: [...include, { email: { email } }],
+      exclude: current.exclude ?? [], require: current.require ?? [],
+      precedence: current.precedence ?? 1,
     }),
   });
-  const updatedPayload = await updateResponse.json();
-  if (!updateResponse.ok || !updatedPayload.success) {
-    throw new Error(`Unable to update Cloudflare Access policy: ${JSON.stringify(updatedPayload.errors ?? updateResponse.status)}`);
-  }
-  return { synced: true, alreadyAllowed: false };
+  const updated = await put.json();
+  if (!put.ok || !updated.success) throw new Error("Could not grant Cloudflare Access to this Sub Admin.");
 }
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Only POST requests are allowed." }, 405);
-  let invitedAuthUserId: string | null = null;
-  let insertedAdminId: string | null = null;
+  let newAuthUserId: string | null = null;
+  let newAdminId: string | null = null;
+  let createdNewAccount = false;
   try {
     const authorization = req.headers.get("Authorization");
     if (!authorization?.startsWith("Bearer ")) return json({ error: "A valid admin session is required." }, 401);
@@ -84,51 +75,77 @@ Deno.serve(async (req: Request) => {
     const permissions = Array.isArray(body.permissions) ? body.permissions : [];
     if (fullName.length < 2 || fullName.length > 100) return json({ error: "Full name must be between 2 and 100 characters." }, 400);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
-    if (password.length < 8 || password.length > 72) return json({ error: "Initial password must be between 8 and 72 characters." }, 400);
-    if (!permissions.length || permissions.some((grant: any) => !grant || typeof grant.module !== "string" || !allowedModules.includes(grant.module) || !Array.isArray(grant.actions) || !grant.actions.length || grant.actions.some((action: string) => !["view","create","edit","delete","approve"].includes(action)))) {
-      return json({ error: "Select at least one valid module and action permission." }, 400);
-    }
-    if (!cfToken || !cfAccountId || !cfPolicyId) {
-      return json({ error: "Cloudflare Access sync is not configured. Ask the project owner to add the three Cloudflare secrets in Supabase." }, 503);
-    }
+    if (password.length < 8 || password.length > 72) return json({ error: "Password must be between 8 and 72 characters." }, 400);
+    if (!permissions.length || permissions.some((grant: any) =>
+      !grant || typeof grant.module !== "string" || !allowedModules.includes(grant.module) ||
+      !Array.isArray(grant.actions) || !grant.actions.length ||
+      grant.actions.some((action: string) => !allowedActions.includes(action))
+    )) return json({ error: "Select at least one valid module and action permission." }, 400);
 
+    const normalizedPermissions = permissions.flatMap((grant: any) =>
+      [...new Set(grant.actions as string[])].map((action: string) => ({ module: grant.module, action }))
+    );
+
+    // Existing Sub Admins are updated in place, including their permanent password.
     const { data: existing, error: existingError } = await adminClient.from("admin_users")
-      .select("id").eq("email", email).maybeSingle();
+      .select("id,auth_user_id,role,is_active").eq("email", email).maybeSingle();
     if (existingError) throw existingError;
-    if (existing) return json({ error: "An admin profile already exists for this email." }, 409);
+    if (existing && (existing.role !== "sub_admin" || existing.is_active === false || !existing.auth_user_id)) {
+      return json({ error: "This email already belongs to an existing or inactive admin account. Review that account instead of creating another." }, 409);
+    }
 
-    const { data: created, error: createError } = await adminClient.auth.admin.createUser({
-      email, password, email_confirm: true,
-      user_metadata: { full_name: fullName, account_type: "sub_admin" },
-    });
-    if (createError) throw createError;
-    if (!created.user) throw new Error("Supabase Auth did not return the created user.");
-    invitedAuthUserId = created.user.id;
+    let adminId: string;
+    if (existing) {
+      adminId = existing.id;
+      const { error: profileError } = await adminClient.from("admin_users")
+        .update({ full_name: fullName, updated_at: new Date().toISOString() }).eq("id", adminId);
+      if (profileError) throw profileError;
+      const { error: deletePermissionsError } = await adminClient.from("admin_user_permissions")
+        .delete().eq("admin_user_id", adminId);
+      if (deletePermissionsError) throw deletePermissionsError;
+      const grants = normalizedPermissions.map((grant: any) => ({ admin_user_id: adminId, ...grant }));
+      const { error: grantError } = await adminClient.from("admin_user_permissions").insert(grants);
+      if (grantError) throw grantError;
+      const { error: passwordError } = await adminClient.auth.admin.updateUserById(existing.auth_user_id, { password });
+      if (passwordError) throw passwordError;
+    } else {
+      const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+        email, password, email_confirm: true,
+        user_metadata: { full_name: fullName, account_type: "sub_admin" },
+      });
+      if (createError) throw createError;
+      if (!created.user) throw new Error("Supabase Auth did not return the created user.");
+      newAuthUserId = created.user.id;
+      createdNewAccount = true;
 
-    const { data: admin, error: insertError } = await adminClient.from("admin_users").insert({
-      auth_user_id: invitedAuthUserId, full_name: fullName, email, role: "sub_admin", is_active: true,
-    }).select("id,auth_user_id,full_name,email,role,is_active,created_at").single();
-    if (insertError) throw insertError;
-    insertedAdminId = admin.id;
+      const { data: admin, error: insertError } = await adminClient.from("admin_users").insert({
+        auth_user_id: newAuthUserId, full_name: fullName, email, role: "sub_admin", is_active: true,
+      }).select("id").single();
+      if (insertError) throw insertError;
+      newAdminId = admin.id;
+      adminId = admin.id;
 
-    const grants = permissions.flatMap((grant: any) => [...new Set(grant.actions as string[])].map((action: string) => ({
-      admin_user_id: admin.id, module: grant.module, action,
-    })));
-    const { error: grantError } = await adminClient.from("admin_user_permissions").insert(grants);
-    if (grantError) throw grantError;
+      const grants = normalizedPermissions.map((grant: any) => ({ admin_user_id: adminId, ...grant }));
+      const { error: grantError } = await adminClient.from("admin_user_permissions").insert(grants);
+      if (grantError) throw grantError;
+    }
 
-    const cloudflare = await addEmailToCloudflareAccess(email);
+    await syncCloudflareAccess(email);
+
+    const { data: adminResult, error: resultError } = await adminClient.from("admin_users")
+      .select("id,auth_user_id,full_name,email,role,is_active,created_at").eq("id", adminId).single();
+    if (resultError) throw resultError;
+
     return json({
       success: true,
-      message: "Sub Admin created, initial password set, and Cloudflare access granted.",
-      admin,
-      permissions: grants,
-      cloudflare,
-    }, 201);
+      updated: Boolean(existing),
+      message: existing ? "Existing Sub Admin updated with the supplied permanent password." : "Sub Admin created with the supplied permanent password.",
+      admin: adminResult,
+    }, existing ? 200 : 201);
   } catch (error) {
     console.error("create-sub-admin failed:", error);
-    if (insertedAdminId) await adminClient.from("admin_users").delete().eq("id", insertedAdminId);
-    if (invitedAuthUserId) await adminClient.auth.admin.deleteUser(invitedAuthUserId);
+    if (createdNewAccount && newAdminId) await adminClient.from("admin_users").delete().eq("id", newAdminId);
+    if (createdNewAccount && newAuthUserId) await adminClient.auth.admin.deleteUser(newAuthUserId);
     return json({ error: error instanceof Error ? error.message : "Unable to create Sub Admin." }, 500);
   }
 });

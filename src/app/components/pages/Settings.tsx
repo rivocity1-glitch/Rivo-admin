@@ -112,9 +112,7 @@ export function Settings() {
  const [toast, setToast] = useState<ToastMessage | null>(null);
 
  const [adminsList, setAdminsList] = useState<any[]>([]);
- const [newAdmin, setNewAdmin] = useState({ full_name: "", email: "", password: "", permissions: [] as { module: string; actions: string[] }[] });
- const [passwordReveal, setPasswordReveal] = useState("");
- const [passwordRevealSeconds, setPasswordRevealSeconds] = useState(0);
+ const [newAdmin, setNewAdmin] = useState({ full_name: "", email: "", password: "", confirmPassword: "", permissions: [] as { module: string; actions: string[] }[] });
  const [editingAdmin, setEditingAdmin] = useState<any>(null);
  const [adminToDelete, setAdminToDelete] = useState<any>(null);
  const [currentAdminProfile, setCurrentAdminProfile] = useState<any>(null);
@@ -292,17 +290,20 @@ export function Settings() {
 
  async function handleCreateAdminNodePlaceholder() {
  if (!newAdmin.full_name.trim() || !newAdmin.email.trim()) { triggerToast("Full name and email are required.", "error"); return; }
- if (newAdmin.password.length < 8) { triggerToast("Initial password must be at least 8 characters.", "error"); return; }
+ if (newAdmin.password.length < 8 || newAdmin.password.length > 72) { triggerToast("Password must contain between 8 and 72 characters.", "error"); return; }
+ if (newAdmin.password !== newAdmin.confirmPassword) { triggerToast("Passwords do not match.", "error"); return; }
  if (!newAdmin.permissions.length || newAdmin.permissions.some(p => !p.actions.length)) { triggerToast("Choose at least one action for each selected module.", "error"); return; }
  try {
  setIsSaving(true);
- const { data, error } = await supabase.functions.invoke("create-sub-admin", { body: { full_name: newAdmin.full_name.trim(), email: newAdmin.email.trim().toLowerCase(), password: newAdmin.password, permissions: newAdmin.permissions } });
- if (error) throw error; if (data?.error) throw new Error(data.error);
- const oneTimePassword = newAdmin.password;
- setAddUserOpen(false); setNewAdmin({ full_name: "", email: "", password: "", permissions: [] });
- setPasswordReveal(oneTimePassword); setPasswordRevealSeconds(10);
- const timer = window.setInterval(() => setPasswordRevealSeconds(s => { if (s <= 1) { window.clearInterval(timer); setPasswordReveal(""); return 0; } return s - 1; }), 1000);
- await loadSettings(); triggerToast("Sub Admin created. Copy the initial password now; it disappears in 10 seconds.");
+ const { data, error } = await supabase.functions.invoke("create-sub-admin", {
+   body: { full_name: newAdmin.full_name.trim(), email: newAdmin.email.trim().toLowerCase(), password: newAdmin.password, permissions: newAdmin.permissions }
+ });
+ if (error) throw error;
+ if (data?.error) throw new Error(data.error);
+ setAddUserOpen(false);
+ setNewAdmin({ full_name: "", email: "", password: "", confirmPassword: "", permissions: [] });
+ await loadSettings();
+ triggerToast(data?.updated ? "Sub Admin details and permanent password updated." : "Sub Admin created with the permanent password you set.");
  } catch (err: any) { triggerToast(err.message || "Failed to create Sub Admin.", "error"); }
  finally { setIsSaving(false); }
  }
@@ -739,7 +740,7 @@ export function Settings() {
  </div>
  </div>
 
- {passwordReveal && <div className="fixed bottom-5 right-5 z-[70] bg-slate-900 text-white p-4 rounded-xl shadow-xl max-w-sm"><p className="text-xs font-semibold">Initial password — one-time reveal</p><p className="font-mono text-sm my-2 break-all">{passwordReveal}</p><p className="text-[11px] text-amber-300">Copy now. Hiding in {passwordRevealSeconds}s.</p><button className="text-xs underline mt-2" onClick={() => navigator.clipboard.writeText(passwordReveal)}>Copy password</button></div>}
+ 
  {/* CREATE ADMIN MODAL */}
  <Modal
  open={addUserOpen}
@@ -760,11 +761,12 @@ export function Settings() {
  >
  <div className="space-y-4 text-left">
  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700">
- Super Admin sets the initial password. Copy it from the one-time 10-second reveal after creation.
+ Set the Sub Admin's permanent sign-in password here. It is stored securely by Supabase Auth and is not emailed.
  </div>
  <Input label="Full Name" placeholder="Full name" value={newAdmin.full_name} onChange={(e) => setNewAdmin(p => ({ ...p, full_name: e.target.value }))} />
  <Input label="Email Address" type="email" placeholder="name@company.com" value={newAdmin.email} onChange={(e) => setNewAdmin(p => ({ ...p, email: e.target.value }))} />
- <Input label="Initial Password (minimum 8 characters)" type="password" value={newAdmin.password} onChange={(e) => setNewAdmin(p => ({ ...p, password: e.target.value }))} />
+ <Input label="Permanent Password" type="password" placeholder="At least 8 characters" value={newAdmin.password} onChange={(e) => setNewAdmin(p => ({ ...p, password: e.target.value }))} />
+ <Input label="Confirm Password" type="password" placeholder="Re-enter password" value={newAdmin.confirmPassword} onChange={(e) => setNewAdmin(p => ({ ...p, confirmPassword: e.target.value }))} />
  <div>
  <p className="text-xs font-semibold text-slate-700 mb-2">Module access</p>
  <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto border border-slate-200 rounded-lg p-3">

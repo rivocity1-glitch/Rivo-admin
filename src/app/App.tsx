@@ -296,13 +296,24 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!session) return;
+    if (!session || session.role === "super_admin") return;
 
-    if (currentTab !== "settings" && !canViewAdminModule(session, currentTab)) {
-      setCurrentTab("dashboard");
-    }
-    if (currentTab === "settings" && session.role !== "super_admin") {
-      setCurrentTab("dashboard");
+    // Sub Admins must land on a module they were explicitly granted.
+    // Dashboard is not a default fallback and is hidden unless "view" was granted.
+    const permittedModules = [
+      "dashboard", "vendors", "riders", "pickers", "customers", "orders",
+      "settlements", "refunds", "support", "feedback", "sos", "requests",
+      "subscriptions", "notifications", "analytics", "product-import",
+    ];
+    const firstPermittedModule = permittedModules.find((module) =>
+      canViewAdminModule(session, module)
+    );
+
+    const currentTabAllowed =
+      currentTab !== "settings" && canViewAdminModule(session, currentTab);
+
+    if (!currentTabAllowed) {
+      setCurrentTab(firstPermittedModule || "no-access");
     }
   }, [currentTab, session]);
 
@@ -604,7 +615,13 @@ export default function App() {
         </header>
 
         <main className="flex-1 p-8 overflow-y-auto">
-          {currentTab === "dashboard" && (
+          {currentTab === "no-access" && (
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-10 text-center">
+              <h2 className="text-lg font-bold text-[#0F172A]">No modules assigned</h2>
+              <p className="mt-2 text-sm text-[#64748B]">Your Sub Admin account does not currently have access to any Admin Panel modules. Contact your Super Admin to request access.</p>
+            </div>
+          )}
+          {currentTab === "dashboard" && canViewAdminModule(session, "dashboard") && (
             <Dashboard />
           )}
 
