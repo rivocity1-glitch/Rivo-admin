@@ -65,15 +65,15 @@ Deno.serve(async (req: Request) => {
     const packagingType = String(body?.packaging_type ?? body?.product_variant ?? "").trim();
     const barcode = String(body?.barcode ?? "").replace(/\s+/g, "");
     if (name.length < 3) return json({ status: "unmatched", candidates: [], reason: "Enter a longer product name." });
-    if (!brand || !packSize || !unit || !packagingType) {
-      return json({ status: "review", candidates: [], reason: "Add brand, pack size, unit and packaging type to verify an exact SKU." });
+    if (!brand || !packSize || !packagingType) {
+      return json({ status: "review", candidates: [], reason: "Add brand, pack size and packaging type to verify an exact SKU." });
     }
 
     let masters: any[] = [];
     const searchTerm = name.replace(/[%_,]/g, " ").slice(0, 80);
     const { data: direct, error: directError } = await db.from("universal_products")
       .select("id,name,brand,barcode,weight,pack_size,unit,product_variant,packaging_type,image_url,status")
-      .ilike("name", `%${searchTerm}%`).limit(60);
+      .ilike("name", `%${searchTerm}%`).eq("status", "active").limit(60);
     if (directError) throw directError;
     masters = direct || [];
 
@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
     if (aliasIds.length) {
       const { data: aliasMasters, error: aliasMasterError } = await db.from("universal_products")
         .select("id,name,brand,barcode,weight,pack_size,unit,product_variant,packaging_type,image_url,status")
-        .in("id", aliasIds);
+        .in("id", aliasIds).eq("status", "active");
       if (aliasMasterError) throw aliasMasterError;
       masters = [...masters, ...(aliasMasters || [])];
     }
