@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
     const permissions = Array.isArray(body.permissions) ? body.permissions : [];
     if (fullName.length < 2 || fullName.length > 100) return json({ error: "Full name must be between 2 and 100 characters." }, 400);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
-    if (password.length < 12 || password.length > 72) return json({ error: "Initial password must be between 12 and 72 characters." }, 400);
+    if (password.length < 8 || password.length > 72) return json({ error: "Initial password must be between 8 and 72 characters." }, 400);
     if (!permissions.length || permissions.some((grant: any) => !grant || typeof grant.module !== "string" || !allowedModules.includes(grant.module) || !Array.isArray(grant.actions) || !grant.actions.length || grant.actions.some((action: string) => !["view","create","edit","delete","approve"].includes(action)))) {
       return json({ error: "Select at least one valid module and action permission." }, 400);
     }
