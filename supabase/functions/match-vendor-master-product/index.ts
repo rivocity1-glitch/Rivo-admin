@@ -95,10 +95,11 @@ Deno.serve(async (req: Request) => {
       const nameMatch = same(name, m.name) || aliasIds.includes(m.id);
       const brandMatch = same(brand, m.brand);
       const packMatch = packNorm(packSize) === packNorm(masterPack);
-      const unitMatch = same(unit, m.unit);
+      const unitMatch = !m.unit || !unit || same(unit, m.unit);
       const packagingMatch = same(packagingType, m.packaging_type || m.product_variant);
       const barcodeMatch = !!barcode && !!m.barcode && barcode === String(m.barcode).replace(/\s+/g, "");
-      const exact = barcodeMatch || (nameMatch && brandMatch && packMatch && unitMatch && packagingMatch);
+      const identityCompatible = brandMatch && packMatch && unitMatch && packagingMatch;
+      const exact = identityCompatible && (nameMatch || barcodeMatch);
       const score = [nameMatch, brandMatch, packMatch, unitMatch, packagingMatch].filter(Boolean).length;
       return {
         id: m.id, name: m.name, brand: m.brand, pack_size: masterPack,
