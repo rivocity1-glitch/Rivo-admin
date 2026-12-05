@@ -94,17 +94,18 @@ Deno.serve(async (req) => {
     }
 
     if (operation === "delete") {
-      if (target.auth_user_id) {
-        const { error } = await db.auth.admin.deleteUser(target.auth_user_id);
-        if (error) throw new Error(`Supabase Auth deletion failed: ${error.message}`);
-      }
+      // Remove the email from the portal gate first so a partially completed deletion cannot retain portal access.
+      await syncCloudflare(target.email, false);
       const { error: permissionError } = await db.from("admin_user_permissions").delete().eq("admin_user_id", id);
       if (permissionError) throw permissionError;
       const { error: profileError, count } = await db.from("admin_users").delete({ count: "exact" }).eq("id", id);
       if (profileError) throw profileError;
-      if (count === 0) throw new Error("Admin profile was not deleted.");
-      await syncCloudflare(target.email, false);
-      return json({ success: true, message: "Sub Admin and Supabase Auth account deleted." });
+      if (count === 0) throw new Error("Admin profile was not deleted; the Auth account was left untouched.");
+      if (target.auth_user_id) {
+        const { error } = await db.auth.admin.deleteUser(target.auth_user_id);
+        if (error) throw new Error(`Admin profile was deleted and portal access revoked, but Supabase Auth deletion failed: ${error.message}`);
+      }
+      return json({ success: true, message: "Sub Admin profile, permissions and Supabase Auth account deleted; Cloudflare access revoked." });
     }
 
     if (operation === "password") {
