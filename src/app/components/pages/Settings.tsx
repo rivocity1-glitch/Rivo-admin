@@ -311,7 +311,7 @@ export function Settings() {
  setIsSaving(true);
  const { error } = await supabase
  .from("admin_users")
- .update({ full_name: editingAdmin.full_name, role: editingAdmin.role })
+ .update({ full_name: editingAdmin.full_name })
  .eq("id", editingAdmin.id);
 
  if (error) throw error;
@@ -814,17 +814,7 @@ export function Settings() {
  <label className="text-xs font-semibold text-slate-500">Email Address (Read Only)</label>
  <Input value={editingAdmin.email} disabled className="bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed" />
  </div>
- <Select
- label="System Permissions Role"
- value={editingAdmin.role}
- onChange={(v) => setEditingAdmin((p: any) => ({ ...p, role: v }))}
- options={[
- { value: "Super Admin", label: "Super Admin" },
- { value: "Support Lead", label: "Support Lead" },
- { value: "Operations", label: "Operations" }
- ]}
- className=""
- />
+ <p className="text-xs text-slate-500">Role: {editingAdmin.role === "sub_admin" ? "Sub Admin" : editingAdmin.role}</p>
  </div>
  )}
  </Modal>
