@@ -80,11 +80,13 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const fullName = String(body.full_name ?? "").trim();
     const email = String(body.email ?? "").trim().toLowerCase();
+    const password = String(body.password ?? "");
     const permissions = Array.isArray(body.permissions) ? body.permissions : [];
     if (fullName.length < 2 || fullName.length > 100) return json({ error: "Full name must be between 2 and 100 characters." }, 400);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
-    if (!permissions.length || permissions.some((module: unknown) => typeof module !== "string" || !allowedModules.includes(module))) {
-      return json({ error: "Select at least one valid module permission." }, 400);
+    if (password.length < 8 || password.length > 72) return json({ error: "Initial password must be between 8 and 72 characters." }, 400);
+    if (!permissions.length || permissions.some((grant: any) => !grant || typeof grant.module !== "string" || !allowedModules.includes(grant.module) || !Array.isArray(grant.actions) || !grant.actions.length || grant.actions.some((action: string) => !["view","create","edit","delete","approve"].includes(action)))) {
+      return json({ error: "Select at least one valid module and action permission." }, 400);
     }
     if (!cfToken || !cfAccountId || !cfPolicyId) {
       return json({ error: "Cloudflare Access sync is not configured. Ask the project owner to add the three Cloudflare secrets in Supabase." }, 503);
@@ -95,12 +97,13 @@ Deno.serve(async (req: Request) => {
     if (existingError) throw existingError;
     if (existing) return json({ error: "An admin profile already exists for this email." }, 409);
 
-    const { data: invited, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, {
-      data: { full_name: fullName, account_type: "sub_admin" },
+    const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+      email, password, email_confirm: true,
+      user_metadata: { full_name: fullName, account_type: "sub_admin" },
     });
-    if (inviteError) throw inviteError;
-    if (!invited.user) throw new Error("Supabase Auth did not return the invited user.");
-    invitedAuthUserId = invited.user.id;
+    if (createError) throw createError;
+    if (!created.user) throw new Error("Supabase Auth did not return the created user.");
+    invitedAuthUserId = created.user.id;
 
     const { data: admin, error: insertError } = await adminClient.from("admin_users").insert({
       auth_user_id: invitedAuthUserId, full_name: fullName, email, role: "sub_admin", is_active: true,
@@ -108,16 +111,16 @@ Deno.serve(async (req: Request) => {
     if (insertError) throw insertError;
     insertedAdminId = admin.id;
 
-    const grants = [...new Set(permissions as string[])].map(module => ({
-      admin_user_id: admin.id, module, action: "view",
-    }));
+    const grants = permissions.flatMap((grant: any) => [...new Set(grant.actions as string[])].map((action: string) => ({
+      admin_user_id: admin.id, module: grant.module, action,
+    })));
     const { error: grantError } = await adminClient.from("admin_user_permissions").insert(grants);
     if (grantError) throw grantError;
 
     const cloudflare = await addEmailToCloudflareAccess(email);
     return json({
       success: true,
-      message: "Sub Admin created, Cloudflare access granted, and invitation email sent.",
+      message: "Sub Admin created, initial password set, and Cloudflare access granted.",
       admin,
       permissions: grants,
       cloudflare,

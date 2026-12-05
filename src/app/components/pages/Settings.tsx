@@ -112,7 +112,9 @@ export function Settings() {
  const [toast, setToast] = useState<ToastMessage | null>(null);
 
  const [adminsList, setAdminsList] = useState<any[]>([]);
- const [newAdmin, setNewAdmin] = useState({ full_name: "", email: "", permissions: [] as string[] });
+ const [newAdmin, setNewAdmin] = useState({ full_name: "", email: "", password: "", permissions: [] as { module: string; actions: string[] }[] });
+ const [passwordReveal, setPasswordReveal] = useState("");
+ const [passwordRevealSeconds, setPasswordRevealSeconds] = useState(0);
  const [editingAdmin, setEditingAdmin] = useState<any>(null);
  const [adminToDelete, setAdminToDelete] = useState<any>(null);
  const [currentAdminProfile, setCurrentAdminProfile] = useState<any>(null);
@@ -189,7 +191,16 @@ export function Settings() {
  .order("created_at", { ascending: true });
 
  if (adminErr) throw adminErr;
- setAdminsList(adminData || []);
+ const { data: permissionRows, error: permissionErr } = await supabase.from("admin_user_permissions").select("admin_user_id,module,action");
+ if (permissionErr) throw permissionErr;
+ const permissionMap = new Map<string, { module: string; actions: string[] }[]>();
+ (permissionRows || []).forEach((row: any) => {
+   const list = permissionMap.get(row.admin_user_id) || [];
+   let item = list.find(p => p.module === row.module);
+   if (!item) { item = { module: row.module, actions: [] }; list.push(item); }
+   item.actions.push(row.action); permissionMap.set(row.admin_user_id, list);
+ });
+ setAdminsList((adminData || []).map((admin: any) => ({ ...admin, permissions: permissionMap.get(admin.id) || [] })));
 
  const { data: { user } } = await supabase.auth.getUser();
  if (user) {
@@ -280,71 +291,55 @@ export function Settings() {
  }
 
  async function handleCreateAdminNodePlaceholder() {
- if (!newAdmin.full_name.trim() || !newAdmin.email.trim()) {
- triggerToast("Full name and email are required.", "error"); return;
- }
- if (newAdmin.permissions.length === 0) {
- triggerToast("Select at least one module permission.", "error"); return;
- }
+ if (!newAdmin.full_name.trim() || !newAdmin.email.trim()) { triggerToast("Full name and email are required.", "error"); return; }
+ if (newAdmin.password.length < 8) { triggerToast("Initial password must be at least 8 characters.", "error"); return; }
+ if (!newAdmin.permissions.length || newAdmin.permissions.some(p => !p.actions.length)) { triggerToast("Choose at least one action for each selected module.", "error"); return; }
  try {
  setIsSaving(true);
- const { data, error } = await supabase.functions.invoke("create-sub-admin", {
- body: { full_name: newAdmin.full_name.trim(), email: newAdmin.email.trim().toLowerCase(), permissions: newAdmin.permissions },
- });
- if (error) throw error;
- if (data?.error) throw new Error(data.error);
- setAddUserOpen(false);
- setNewAdmin({ full_name: "", email: "", permissions: [] });
- await loadSettings();
- triggerToast("Sub Admin created. Invitation email sent.");
- } catch (err: any) {
- triggerToast(err.message || "Failed to create Sub Admin.", "error");
- } finally { setIsSaving(false); }
+ const { data, error } = await supabase.functions.invoke("create-sub-admin", { body: { full_name: newAdmin.full_name.trim(), email: newAdmin.email.trim().toLowerCase(), password: newAdmin.password, permissions: newAdmin.permissions } });
+ if (error) throw error; if (data?.error) throw new Error(data.error);
+ const oneTimePassword = newAdmin.password;
+ setAddUserOpen(false); setNewAdmin({ full_name: "", email: "", password: "", permissions: [] });
+ setPasswordReveal(oneTimePassword); setPasswordRevealSeconds(10);
+ const timer = window.setInterval(() => setPasswordRevealSeconds(s => { if (s <= 1) { window.clearInterval(timer); setPasswordReveal(""); return 0; } return s - 1; }), 1000);
+ await loadSettings(); triggerToast("Sub Admin created. Copy the initial password now; it disappears in 10 seconds.");
+ } catch (err: any) { triggerToast(err.message || "Failed to create Sub Admin.", "error"); }
+ finally { setIsSaving(false); }
  }
 
  async function handleSaveEditAdmin() {
- if (!editingAdmin?.full_name) {
- triggerToast("Full Name is required.", "error");
- return;
- }
+ if (!editingAdmin?.full_name?.trim()) { triggerToast("Full Name is required.", "error"); return; }
+ if (!(editingAdmin.permissions || []).length || editingAdmin.permissions.some((p: any) => !p.actions?.length)) { triggerToast("Choose at least one action for each selected module.", "error"); return; }
  try {
  setIsSaving(true);
- const { error } = await supabase
- .from("admin_users")
- .update({ full_name: editingAdmin.full_name })
- .eq("id", editingAdmin.id);
-
- if (error) throw error;
- setEditUserOpen(false);
- await loadSettings();
- triggerToast("Admin profile updated.");
- } catch (err: any) {
- triggerToast("Failed to update admin.", "error");
- } finally {
- setIsSaving(false);
+ const { data, error } = await supabase.functions.invoke("manage-sub-admin", { body: { operation: "profile", admin_id: editingAdmin.id, full_name: editingAdmin.full_name.trim() } });
+ if (error) throw error; if (data?.error) throw new Error(data.error);
+ const result = await supabase.functions.invoke("manage-sub-admin", { body: { operation: "permissions", admin_id: editingAdmin.id, permissions: editingAdmin.permissions } });
+ if (result.error) throw result.error; if (result.data?.error) throw new Error(result.data.error);
+ setEditUserOpen(false); await loadSettings(); triggerToast("Sub Admin profile and permissions updated.");
+ } catch (err: any) { triggerToast(err.message || "Failed to update Sub Admin.", "error"); }
+ finally { setIsSaving(false); }
  }
+
+ async function handleToggleAdminStatus(admin: any) {
+ try {
+ setIsSaving(true);
+ const { data, error } = await supabase.functions.invoke("manage-sub-admin", { body: { operation: "status", admin_id: admin.id, is_active: admin.is_active === false } });
+ if (error) throw error; if (data?.error) throw new Error(data.error);
+ await loadSettings(); triggerToast(admin.is_active === false ? "Sub Admin activated." : "Sub Admin suspended.");
+ } catch (err: any) { triggerToast(err.message || "Unable to change status.", "error"); }
+ finally { setIsSaving(false); }
  }
 
  async function handleDeleteAdminExecute() {
- if (!adminToDelete) return;
- if (adminsList.length <= 1) {
- triggerToast("Cannot delete the only remaining admin account.", "error");
- setDeleteConfirmOpen(false);
- return;
- }
+ if (!adminToDelete || adminToDelete.role !== "sub_admin") return;
  try {
  setIsSaving(true);
- const { error } = await supabase.from("admin_users").delete().eq("id", adminToDelete.id);
- if (error) throw error;
- setDeleteConfirmOpen(false);
- setAdminToDelete(null);
- await loadSettings();
- triggerToast("Admin deleted.");
- } catch (err: any) {
- triggerToast("Failed to delete admin.", "error");
- } finally {
- setIsSaving(false);
- }
+ const { data, error } = await supabase.functions.invoke("manage-sub-admin", { body: { operation: "delete", admin_id: adminToDelete.id } });
+ if (error) throw error; if (data?.error) throw new Error(data.error);
+ setDeleteConfirmOpen(false); setAdminToDelete(null); await loadSettings(); triggerToast("Sub Admin deleted from Supabase Auth and Admin Portal.");
+ } catch (err: any) { triggerToast(err.message || "Failed to delete Sub Admin.", "error"); }
+ finally { setIsSaving(false); }
  }
 
  async function handleSaveProfileOnly() {
@@ -660,11 +655,12 @@ export function Settings() {
  {user.created_at ? new Date(user.created_at).toLocaleDateString() : "N/A"}
  </td>
  <td className="px-5 py-3.5 text-right space-x-3">
+ {user.role === "sub_admin" && <button type="button" disabled={isSaving} onClick={() => handleToggleAdminStatus(user)} className="text-emerald-600 hover:text-emerald-700 font-semibold mr-2">{user.is_active === false ? "Activate" : "Suspend"}</button>}
  <button
  type="button"
  disabled={isSaving}
  onClick={() => {
- setEditingAdmin(user);
+ setEditingAdmin({ ...user, permissions: user.permissions || [] });
  setEditUserOpen(true);
  }}
  className="text-slate-400 hover:text-emerald-500 transition-colors text-xs font-semibold focus:outline-none inline-block"
@@ -743,6 +739,7 @@ export function Settings() {
  </div>
  </div>
 
+ {passwordReveal && <div className="fixed bottom-5 right-5 z-[70] bg-slate-900 text-white p-4 rounded-xl shadow-xl max-w-sm"><p className="text-xs font-semibold">Initial password — one-time reveal</p><p className="font-mono text-sm my-2 break-all">{passwordReveal}</p><p className="text-[11px] text-amber-300">Copy now. Hiding in {passwordRevealSeconds}s.</p><button className="text-xs underline mt-2" onClick={() => navigator.clipboard.writeText(passwordReveal)}>Copy password</button></div>}
  {/* CREATE ADMIN MODAL */}
  <Modal
  open={addUserOpen}
@@ -763,10 +760,11 @@ export function Settings() {
  >
  <div className="space-y-4 text-left">
  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700">
- An invitation email will be sent. The invited user sets their own password.
+ Super Admin sets the initial password. Copy it from the one-time 10-second reveal after creation.
  </div>
  <Input label="Full Name" placeholder="Full name" value={newAdmin.full_name} onChange={(e) => setNewAdmin(p => ({ ...p, full_name: e.target.value }))} />
  <Input label="Email Address" type="email" placeholder="name@company.com" value={newAdmin.email} onChange={(e) => setNewAdmin(p => ({ ...p, email: e.target.value }))} />
+ <Input label="Initial Password (minimum 8 characters)" type="password" value={newAdmin.password} onChange={(e) => setNewAdmin(p => ({ ...p, password: e.target.value }))} />
  <div>
  <p className="text-xs font-semibold text-slate-700 mb-2">Module access</p>
  <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto border border-slate-200 rounded-lg p-3">
@@ -776,15 +774,15 @@ export function Settings() {
  ["support","Support"],["feedback","Feedback"],["sos","Emergency SOS"],["requests","Request Center"],
  ["subscriptions","Subscriptions"],["notifications","Notifications"],["analytics","Analytics"],
  ["product-import","Master Product Import"]
- ].map(([value,label]) => (
- <label key={value} className="flex items-center gap-2 text-xs text-slate-600">
- <input type="checkbox" checked={newAdmin.permissions.includes(value)}
- onChange={(e) => setNewAdmin(p => ({ ...p, permissions: e.target.checked ? [...p.permissions, value] : p.permissions.filter(item => item !== value) }))} />
- {label}
- </label>
- ))}
+ ].map(([value,label]) => {
+ const selected = newAdmin.permissions.find(p => p.module === value);
+ return <div key={value} className="col-span-2 border-b border-slate-100 pb-2">
+ <label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={!!selected} onChange={e => setNewAdmin(p => ({ ...p, permissions: e.target.checked ? [...p.permissions, { module: value, actions: ["view"] }] : p.permissions.filter(item => item.module !== value) }))} />{label}</label>
+ {selected && <div className="ml-6 mt-1 flex flex-wrap gap-3">{["view","create","edit","delete","approve"].map(action => <label key={action} className="text-[11px] text-slate-500 flex items-center gap-1"><input type="checkbox" checked={selected.actions.includes(action)} onChange={e => setNewAdmin(p => ({ ...p, permissions: p.permissions.map(item => item.module === value ? { ...item, actions: e.target.checked ? [...item.actions, action] : item.actions.filter(a => a !== action) } : item) }))} />{action}</label>)}</div>}
+ </div>;
+ })}
  </div>
- <p className="text-[11px] text-slate-400 mt-2">Currently grants module visibility only; action-level permissions are not yet implemented.</p>
+ <p className="text-[11px] text-slate-400 mt-2">Select exact actions per module. View is required to expose the module.</p>
  </div>
  </div>
  </Modal>
@@ -815,6 +813,14 @@ export function Settings() {
  <Input value={editingAdmin.email} disabled className="bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed" />
  </div>
  <p className="text-xs text-slate-500">Role: {editingAdmin.role === "sub_admin" ? "Sub Admin" : editingAdmin.role}</p>
+ <div className="border rounded-lg p-3 space-y-2 max-h-72 overflow-y-auto"><p className="text-xs font-semibold text-slate-700">Module permissions</p>
+ {["dashboard","vendors","riders","pickers","customers","orders","settlements","refunds","support","feedback","sos","requests","subscriptions","notifications","analytics","product-import"].map(module => {
+ const grant = (editingAdmin.permissions || []).find((p: any) => p.module === module);
+ return <div key={module} className="border-b pb-2"><label className="text-xs font-semibold flex items-center gap-2"><input type="checkbox" checked={!!grant} onChange={e => setEditingAdmin((p: any) => ({ ...p, permissions: e.target.checked ? [...(p.permissions || []), { module, actions: ["view"] }] : (p.permissions || []).filter((item: any) => item.module !== module) }))} />{module}</label>
+ {grant && <div className="ml-6 flex flex-wrap gap-3 mt-1">{["view","create","edit","delete","approve"].map(action => <label key={action} className="text-[11px] flex items-center gap-1"><input type="checkbox" checked={grant.actions.includes(action)} onChange={e => setEditingAdmin((p: any) => ({ ...p, permissions: p.permissions.map((item: any) => item.module === module ? { ...item, actions: e.target.checked ? [...item.actions, action] : item.actions.filter((a: string) => a !== action) } : item) }))} />{action}</label>)}</div>}
+ </div>;
+ })}
+ </div>
  </div>
  )}
  </Modal>
