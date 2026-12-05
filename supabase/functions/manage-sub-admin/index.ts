@@ -117,7 +117,7 @@ Deno.serve(async (req) => {
 
     if (operation === "password") {
       const password = String(body.password ?? "");
-      if (password.length < 12) return json({ error: "Password must be at least 12 characters." }, 400);
+      if (password.length < 8) return json({ error: "Password must be at least 8 characters." }, 400);
       if (!target.auth_user_id) return json({ error: "This Sub Admin has no linked Auth account." }, 409);
       const { error } = await db.auth.admin.updateUserById(target.auth_user_id, { password });
       if (error) throw error;
