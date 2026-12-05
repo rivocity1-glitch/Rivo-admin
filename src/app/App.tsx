@@ -404,7 +404,8 @@ export default function App() {
     }
   }, [currentTab, session]);
 
-  return (\n    <div className="flex bg-[#F8FAFC] min-h-screen w-full font-sans antialiased text-[#0F172A]">
+  return (
+    <div className="flex bg-[#F8FAFC] min-h-screen w-full font-sans antialiased text-[#0F172A]">
       {/* 1. SIDEBAR DESIGN */}
       <aside className="w-64 bg-white border-r border-[#E2E8F0] flex flex-col justify-between fixed h-full z-30">
         <div className="overflow-y-auto flex-1">
